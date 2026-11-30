@@ -1,0 +1,17 @@
+**/bin/
+**/obj/
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+*.userprefs
+**/Properties/launchSettings.json
+TestResults/
+*.log
+*.cache
+artifacts/
+.env
+.env.*
+.DS_Store
+Thumbs.db

@@ -1,0 +1,79 @@
+param([Parameter(Mandatory)][string]$PackageDirectory, [Parameter(Mandatory)][string]$ScratchDirectory)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$root = Split-Path $PSScriptRoot
+$dir = (New-Item -ItemType Directory -Path (Join-Path $ScratchDirectory ("consumer-" + [guid]::NewGuid().ToString('N')))).FullName
+$cache = Join-Path $dir 'packages'
+$packages = @(Get-ChildItem -LiteralPath $PackageDirectory -Filter '*.nupkg' -File)
+if ($packages.Count -ne 1 -or $packages[0].Name -notmatch '^KeelMatrix\.MailDelta\.(\d+\.\d+\.\d+)\.nupkg$') { throw 'Expected one MailDelta package.' }
+$version = $Matches[1]
+$feed = [Security.SecurityElement]::Escape((Resolve-Path -LiteralPath $PackageDirectory).Path)
+$sample = Join-Path $root 'samples/TransactionalInbox'
+[xml]$central = Get-Content -Raw (Join-Path $root 'Directory.Packages.props')
+$sqlite = ($central.Project.ItemGroup.PackageVersion | Where-Object Include -eq 'Microsoft.Data.Sqlite').Version
+@"
+<configuration>
+  <packageSources><clear/><add key="product" value="$feed"/><add key="nuget.org" value="https://api.nuget.org/v3/index.json"/></packageSources>
+  <packageSourceMapping>
+    <packageSource key="product"><package pattern="KeelMatrix.MailDelta"/></packageSource>
+    <packageSource key="nuget.org"><package pattern="*"/></packageSource>
+  </packageSourceMapping>
+</configuration>
+"@ | Set-Content -LiteralPath (Join-Path $dir 'NuGet.config')
+Copy-Item -LiteralPath (Join-Path $root 'global.json') -Destination $dir
+@"
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFrameworks>net10.0;net11.0</TargetFrameworks><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup>
+  <ItemGroup><PackageReference Include="KeelMatrix.MailDelta" Version="[$version]"/><PackageReference Include="Microsoft.Data.Sqlite" Version="[$sqlite]"/></ItemGroup>
+</Project>
+"@ | Set-Content -LiteralPath (Join-Path $dir 'Consumer.csproj')
+Get-ChildItem -LiteralPath $sample -Filter '*.cs' -File | Copy-Item -Destination $dir
+Push-Location $dir
+try {
+    dotnet restore Consumer.csproj --configfile NuGet.config --packages $cache --no-http-cache
+    if ($LASTEXITCODE) { throw 'Consumer restore failed.' }
+    $installed = Join-Path $cache "keelmatrix.maildelta/$version"
+    if ((Get-FileHash (Join-Path $installed "keelmatrix.maildelta.$version.nupkg")).Hash -ne (Get-FileHash $packages[0].FullName).Hash) { throw 'Consumer restored a different archive.' }
+    dotnet build Consumer.csproj -c Release --no-restore
+    if ($LASTEXITCODE) { throw 'Consumer build failed.' }
+    # Compile a separate consumer against NuGet's complete .NET Standard graph.
+    # MailKit itself has TFM-specific signatures, so exercising that asset requires its matching dependencies.
+    $compat = (New-Item -ItemType Directory -Path 'standard').FullName
+    @"
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>netstandard2.0</TargetFramework><CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies></PropertyGroup>
+  <ItemGroup><PackageReference Include="KeelMatrix.MailDelta" Version="[$version]"/></ItemGroup>
+</Project>
+"@ | Set-Content (Join-Path $compat 'Standard.csproj')
+    'using KeelMatrix.MailDelta; public static class Reader { public static MailCheckpoint Read(byte[] bytes) => MailCheckpointCodec.Decode(bytes); }' |
+        Set-Content (Join-Path $compat 'Reader.cs')
+    dotnet restore standard/Standard.csproj --configfile NuGet.config --packages $cache
+    if ($LASTEXITCODE) { throw 'Standard consumer restore failed.' }
+    dotnet build standard/Standard.csproj -c Release --no-restore
+    if ($LASTEXITCODE) { throw 'Standard consumer build failed.' }
+    $standardBin = Join-Path $compat 'bin/Release/netstandard2.0'
+    if ((Get-FileHash (Join-Path $standardBin 'KeelMatrix.MailDelta.dll')).Hash -ne
+        (Get-FileHash (Join-Path $installed 'lib/netstandard2.0/KeelMatrix.MailDelta.dll')).Hash) { throw 'Incorrect Standard asset.' }
+    foreach ($hostTfm in @('net10.0', 'net11.0')) {
+        $bin = Join-Path $dir "bin/Release/$hostTfm"
+        $dll = Join-Path $bin 'KeelMatrix.MailDelta.dll'
+        if ((Get-FileHash $dll).Hash -ne (Get-FileHash (Join-Path $installed 'lib/net8.0/KeelMatrix.MailDelta.dll')).Hash) { throw 'Unexpected default asset.' }
+        foreach ($asset in @('net8.0','netstandard2.0')) {
+            if ($asset -eq 'netstandard2.0') {
+                Get-ChildItem -LiteralPath $standardBin -Filter '*.dll' -File | Copy-Item -Destination $bin -Force
+                dotnet exec --additional-deps (Join-Path $standardBin 'Standard.deps.json') --additionalprobingpath $cache (Join-Path $bin 'Consumer.dll')
+            } else {
+                dotnet (Join-Path $bin 'Consumer.dll')
+            }
+            if ($LASTEXITCODE) { throw "Sample failed on $hostTfm with $asset." }
+            Write-Output "Verified package consumer on $hostTfm with $asset."
+            if ($asset -eq 'net8.0') {
+                $db = Join-Path $dir "crash-$hostTfm.sqlite"
+                foreach ($case in @(@('--stop-before-commit',41), @('--check-rollback',0), @('--stop-after-commit',42), @('--check-commit',0))) {
+                    dotnet (Join-Path $bin 'Consumer.dll') $case[0] $db
+                    if ($LASTEXITCODE -ne $case[1]) { throw "SQLite recovery check failed: $($case[0]) on $hostTfm." }
+                }
+            }
+        }
+    }
+} finally { Pop-Location }

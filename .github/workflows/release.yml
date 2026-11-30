@@ -1,0 +1,63 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  KEELMATRIX_NO_TELEMETRY: '1'
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.100
+      - name: Match tag, package version and finalized changelog
+        shell: pwsh
+        run: ./build/Test-ReleaseVersion.ps1 -Tag $env:GITHUB_REF_NAME
+      - name: Build and verify release artifacts
+        shell: pwsh
+        run: ./build/Validate.ps1 -OutputDirectory ./artifacts/packages -ScratchDirectory $env:RUNNER_TEMP
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: artifacts/packages/
+          if-no-files-found: error
+  publish:
+    needs: validate
+    runs-on: ubuntu-24.04
+    permissions:
+      id-token: write
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: packages
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.100'
+      - uses: NuGet/login@v1
+        id: login
+        with:
+          user: dmitriyzen
+      - name: Publish the verified package and symbols
+        shell: pwsh
+        env:
+          NUGET_TOKEN: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          $file = "packages/KeelMatrix.MailDelta.$($env:GITHUB_REF_NAME.Substring(1)).nupkg"
+          dotnet nuget push $file --api-key $env:NUGET_TOKEN --source https://api.nuget.org/v3/index.json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" packages/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes

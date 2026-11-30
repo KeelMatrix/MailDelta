@@ -1,0 +1,28 @@
+name: Validate
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  KEELMATRIX_NO_TELEMETRY: '1'
+
+jobs:
+  validate:
+    name: Package and consumers (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.100
+      - name: Validate source, package and clean consumers
+        shell: pwsh
+        run: ./build/Validate.ps1 -ScratchDirectory $env:RUNNER_TEMP

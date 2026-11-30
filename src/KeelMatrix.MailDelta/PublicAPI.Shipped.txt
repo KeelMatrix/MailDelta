@@ -1,0 +1,83 @@
+#nullable enable
+KeelMatrix.MailDelta.MailboxBinding
+KeelMatrix.MailDelta.MailboxBinding.AccountKey.get -> string!
+KeelMatrix.MailDelta.MailboxBinding.FolderName.get -> string!
+KeelMatrix.MailDelta.MailboxBinding.MailboxBinding(string! accountKey, string! folderName) -> void
+KeelMatrix.MailDelta.MailCheckpoint
+KeelMatrix.MailDelta.MailCheckpoint.Binding.get -> KeelMatrix.MailDelta.MailboxBinding!
+KeelMatrix.MailDelta.MailCheckpoint.Messages.get -> System.Collections.Generic.IReadOnlyList<KeelMatrix.MailDelta.MailMessageState!>!
+KeelMatrix.MailDelta.MailCheckpoint.Revision.get -> System.Guid
+KeelMatrix.MailDelta.MailCheckpoint.UidValidity.get -> uint
+KeelMatrix.MailDelta.MailCheckpointCodec
+KeelMatrix.MailDelta.MailDeltaBatch
+KeelMatrix.MailDelta.MailDeltaBatch.Added.get -> System.Collections.Generic.IReadOnlyList<KeelMatrix.MailDelta.MailMessageState!>!
+KeelMatrix.MailDelta.MailDeltaBatch.BaseRevision.get -> System.Guid?
+KeelMatrix.MailDelta.MailDeltaBatch.Current.get -> System.Collections.Generic.IReadOnlyList<KeelMatrix.MailDelta.MailMessageState!>!
+KeelMatrix.MailDelta.MailDeltaBatch.FlagsChanged.get -> System.Collections.Generic.IReadOnlyList<KeelMatrix.MailDelta.MailFlagChange!>!
+KeelMatrix.MailDelta.MailDeltaBatch.Kind.get -> KeelMatrix.MailDelta.MailDeltaKind
+KeelMatrix.MailDelta.MailDeltaBatch.NextCheckpoint.get -> KeelMatrix.MailDelta.MailCheckpoint!
+KeelMatrix.MailDelta.MailDeltaBatch.Removed.get -> System.Collections.Generic.IReadOnlyList<uint>!
+KeelMatrix.MailDelta.MailDeltaErrorCode
+KeelMatrix.MailDelta.MailDeltaErrorCode.BindingMismatch = 3 -> KeelMatrix.MailDelta.MailDeltaErrorCode
+KeelMatrix.MailDelta.MailDeltaErrorCode.Busy = 0 -> KeelMatrix.MailDelta.MailDeltaErrorCode
+KeelMatrix.MailDelta.MailDeltaErrorCode.CapacityExceeded = 5 -> KeelMatrix.MailDelta.MailDeltaErrorCode
+KeelMatrix.MailDelta.MailDeltaErrorCode.GenerationChangedDuringRead = 8 -> KeelMatrix.MailDelta.MailDeltaErrorCode
+KeelMatrix.MailDelta.MailDeltaErrorCode.IncompleteObservation = 7 -> KeelMatrix.MailDelta.MailDeltaErrorCode
+KeelMatrix.MailDelta.MailDeltaErrorCode.InvalidCheckpoint = 1 -> KeelMatrix.MailDelta.MailDeltaErrorCode
+KeelMatrix.MailDelta.MailDeltaErrorCode.MetadataLimitExceeded = 6 -> KeelMatrix.MailDelta.MailDeltaErrorCode
+KeelMatrix.MailDelta.MailDeltaErrorCode.ProtocolError = 10 -> KeelMatrix.MailDelta.MailDeltaErrorCode
+KeelMatrix.MailDelta.MailDeltaErrorCode.ServerRejected = 9 -> KeelMatrix.MailDelta.MailDeltaErrorCode
+KeelMatrix.MailDelta.MailDeltaErrorCode.SessionNotReady = 4 -> KeelMatrix.MailDelta.MailDeltaErrorCode
+KeelMatrix.MailDelta.MailDeltaErrorCode.Timeout = 12 -> KeelMatrix.MailDelta.MailDeltaErrorCode
+KeelMatrix.MailDelta.MailDeltaErrorCode.TransportError = 11 -> KeelMatrix.MailDelta.MailDeltaErrorCode
+KeelMatrix.MailDelta.MailDeltaErrorCode.UnsupportedCheckpointVersion = 2 -> KeelMatrix.MailDelta.MailDeltaErrorCode
+KeelMatrix.MailDelta.MailDeltaException
+KeelMatrix.MailDelta.MailDeltaException.Code.get -> KeelMatrix.MailDelta.MailDeltaErrorCode
+KeelMatrix.MailDelta.MailDeltaException.Phase.get -> KeelMatrix.MailDelta.MailDeltaPhase
+KeelMatrix.MailDelta.MailDeltaKind
+KeelMatrix.MailDelta.MailDeltaKind.Delta = 2 -> KeelMatrix.MailDelta.MailDeltaKind
+KeelMatrix.MailDelta.MailDeltaKind.Initial = 0 -> KeelMatrix.MailDelta.MailDeltaKind
+KeelMatrix.MailDelta.MailDeltaKind.Reset = 1 -> KeelMatrix.MailDelta.MailDeltaKind
+KeelMatrix.MailDelta.MailDeltaKind.Unchanged = 3 -> KeelMatrix.MailDelta.MailDeltaKind
+KeelMatrix.MailDelta.MailDeltaOptions
+KeelMatrix.MailDelta.MailDeltaOptions.FetchBatchSize.get -> int
+KeelMatrix.MailDelta.MailDeltaOptions.FetchBatchSize.set -> void
+KeelMatrix.MailDelta.MailDeltaOptions.MailDeltaOptions() -> void
+KeelMatrix.MailDelta.MailDeltaOptions.MaxAttempts.get -> int
+KeelMatrix.MailDelta.MailDeltaOptions.MaxAttempts.set -> void
+KeelMatrix.MailDelta.MailDeltaOptions.MaxKeywordsPerMessage.get -> int
+KeelMatrix.MailDelta.MailDeltaOptions.MaxKeywordsPerMessage.set -> void
+KeelMatrix.MailDelta.MailDeltaOptions.MaxKeywordUtf8Bytes.get -> int
+KeelMatrix.MailDelta.MailDeltaOptions.MaxKeywordUtf8Bytes.set -> void
+KeelMatrix.MailDelta.MailDeltaOptions.MaxTotalKeywordUtf8Bytes.get -> int
+KeelMatrix.MailDelta.MailDeltaOptions.MaxTotalKeywordUtf8Bytes.set -> void
+KeelMatrix.MailDelta.MailDeltaOptions.MaxTrackedMessages.get -> int
+KeelMatrix.MailDelta.MailDeltaOptions.MaxTrackedMessages.set -> void
+KeelMatrix.MailDelta.MailDeltaOptions.OperationTimeout.get -> System.TimeSpan
+KeelMatrix.MailDelta.MailDeltaOptions.OperationTimeout.set -> void
+KeelMatrix.MailDelta.MailDeltaPhase
+KeelMatrix.MailDelta.MailDeltaPhase.Codec = 5 -> KeelMatrix.MailDelta.MailDeltaPhase
+KeelMatrix.MailDelta.MailDeltaPhase.Fetch = 2 -> KeelMatrix.MailDelta.MailDeltaPhase
+KeelMatrix.MailDelta.MailDeltaPhase.Publish = 4 -> KeelMatrix.MailDelta.MailDeltaPhase
+KeelMatrix.MailDelta.MailDeltaPhase.Recheck = 3 -> KeelMatrix.MailDelta.MailDeltaPhase
+KeelMatrix.MailDelta.MailDeltaPhase.Search = 1 -> KeelMatrix.MailDelta.MailDeltaPhase
+KeelMatrix.MailDelta.MailDeltaPhase.Validation = 0 -> KeelMatrix.MailDelta.MailDeltaPhase
+KeelMatrix.MailDelta.MailDeltaSession
+KeelMatrix.MailDelta.MailDeltaSession.MailDeltaSession(MailKit.IMailFolder! folder, KeelMatrix.MailDelta.MailboxBinding! binding, KeelMatrix.MailDelta.MailDeltaOptions? options = null) -> void
+KeelMatrix.MailDelta.MailDeltaSession.PrepareAsync(KeelMatrix.MailDelta.MailCheckpoint? previous, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<KeelMatrix.MailDelta.MailDeltaBatch!>!
+KeelMatrix.MailDelta.MailFlagChange
+KeelMatrix.MailDelta.MailFlagChange.After.get -> KeelMatrix.MailDelta.MailMessageState!
+KeelMatrix.MailDelta.MailFlagChange.Before.get -> KeelMatrix.MailDelta.MailMessageState!
+KeelMatrix.MailDelta.MailFlags
+KeelMatrix.MailDelta.MailFlags.Answered = 2 -> KeelMatrix.MailDelta.MailFlags
+KeelMatrix.MailDelta.MailFlags.Deleted = 8 -> KeelMatrix.MailDelta.MailFlags
+KeelMatrix.MailDelta.MailFlags.Draft = 16 -> KeelMatrix.MailDelta.MailFlags
+KeelMatrix.MailDelta.MailFlags.Flagged = 4 -> KeelMatrix.MailDelta.MailFlags
+KeelMatrix.MailDelta.MailFlags.None = 0 -> KeelMatrix.MailDelta.MailFlags
+KeelMatrix.MailDelta.MailFlags.Seen = 1 -> KeelMatrix.MailDelta.MailFlags
+KeelMatrix.MailDelta.MailMessageState
+KeelMatrix.MailDelta.MailMessageState.Flags.get -> KeelMatrix.MailDelta.MailFlags
+KeelMatrix.MailDelta.MailMessageState.Keywords.get -> System.Collections.Generic.IReadOnlyList<string!>!
+KeelMatrix.MailDelta.MailMessageState.Uid.get -> uint
+static KeelMatrix.MailDelta.MailCheckpointCodec.Decode(byte[]! utf8Json) -> KeelMatrix.MailDelta.MailCheckpoint!
+static KeelMatrix.MailDelta.MailCheckpointCodec.Encode(KeelMatrix.MailDelta.MailCheckpoint! checkpoint) -> byte[]!

@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "packages": {
+    "KeelMatrix.MailDelta": { "visibility": "public-product", "role": "primary" }
+  }
+}
