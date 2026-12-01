@@ -176,6 +176,13 @@ public sealed class ObservationTests(ITestOutputHelper output)
                 Assert.DoesNotContain(value, e.ToString(), StringComparison.Ordinal);
         }
         Assert.Equal(before, MailCheckpointCodec.Encode(prior));
+        if (failure == "disconnect")
+        {
+            server.Override = null;
+            await server.OpenAsync(client);
+            var recovered = await new MailDeltaSession(client.Inbox, Binding).PrepareAsync(prior);
+            Assert.Equal(MailDeltaKind.Unchanged, recovered.Kind);
+        }
     }
 
     [Fact]

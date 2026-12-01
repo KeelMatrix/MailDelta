@@ -44,7 +44,7 @@ try {
   <ItemGroup><PackageReference Include="KeelMatrix.MailDelta" Version="[$version]"/></ItemGroup>
 </Project>
 "@ | Set-Content (Join-Path $compat 'Standard.csproj')
-        'using KeelMatrix.MailDelta; public static class Reader { public static MailCheckpoint Read(byte[] bytes) => MailCheckpointCodec.Decode(bytes); }' |
+        'using KeelMatrix.MailDelta; public static class Reader { public static MailCheckpoint Read(byte[] bytes) => MailCheckpointCodec.Decode(bytes); public static MailKit.Net.Imap.ImapClient CreateClient() => MailDeltaSession.CreateImapClient(); }' |
             Set-Content (Join-Path $compat 'Reader.cs')
         dotnet restore standard/Standard.csproj --configfile NuGet.config --packages $cache
         if ($LASTEXITCODE) { throw 'Standard consumer restore failed.' }

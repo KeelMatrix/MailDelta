@@ -26,6 +26,6 @@ if (batch.Kind != MailDeltaKind.Unchanged)
 }
 ```
 
-Build or replace the projection from `Current` on Initial or Reset. Apply additions, removals and flag changes on Delta. Both membership searches require an explicit reply. An incomplete observation produces no batch. Retain the previous revision on failure and recover the connection before retrying. Checkpoint messages, keywords and changes are immutable. The 10,000-message limit applies to distinct UIDs. Polls can miss transient changes. Protect checkpoint bytes in storage.
+Build or replace the projection from `Current` on Initial or Reset. Apply additions, removals and flag changes on Delta. You can poll immediately after awaiting a host search on the same healthy client. Each of the two searches requires one reply of its own. An extended reply must identify the command tag and UIDs. Two confirmed empty replies can remove the last rows. If a reply is ambiguous, discard the attempt and retain the committed revision and rows. Reconnect and reselect if the connection has lost framing. Checkpoint messages, keywords and changes are immutable. The 10,000-message limit applies to distinct UIDs. Polls can miss transient changes. Protect checkpoint bytes in storage.
 
 The [SQLite transaction sample](https://github.com/KeelMatrix/MailDelta/tree/main/samples/TransactionalInbox) shows concurrency and recovery. See the [checkpoint reference](https://github.com/KeelMatrix/MailDelta/blob/main/docs/checkpoints.md) for limits and error categories.

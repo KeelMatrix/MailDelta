@@ -30,32 +30,15 @@ internal sealed class ObservedImapClient : ImapClient
 internal sealed class SearchObserver : IProtocolLogger
 {
     private readonly ImapResponseReader reader = new();
-    private SearchEvidence? current;
 
     public IAuthenticationSecretDetector? AuthenticationSecretDetector { get; set; }
 
-    internal SearchEvidence Begin()
-    {
-        current = new SearchEvidence();
-        reader.Begin(current);
-        return current;
-    }
-
-    internal void End()
-    {
-        reader.End();
-        current = null;
-    }
-
-    internal void Reset()
-    {
-        if (current != null) current.Invalid = true;
-        End();
-        reader.Reset();
-    }
+    internal SearchEvidence Begin() => reader.Begin();
+    internal void End() => reader.End();
+    internal void Reset() => reader.Reset();
 
     public void LogConnect(Uri uri) => Reset();
     public void Dispose() => Reset();
-    public void LogClient(byte[] buffer, int offset, int count) => current?.ReadCommand(buffer.AsSpan(offset, count));
+    public void LogClient(byte[] buffer, int offset, int count) => reader.Write(buffer.AsSpan(offset, count));
     public void LogServer(byte[] buffer, int offset, int count) => reader.Read(buffer.AsSpan(offset, count));
 }

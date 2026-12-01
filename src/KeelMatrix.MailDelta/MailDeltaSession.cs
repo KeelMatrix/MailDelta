@@ -16,7 +16,8 @@ public sealed class MailDeltaSession
     private int active;
 
     /// <summary>Creates a caller-owned MailKit client that can verify UID search replies.</summary>
-    /// <remarks>Connect, authenticate, select a folder read-only, and dispose the client in the host.</remarks>
+    /// <remarks>The host connects, authenticates, selects a folder read-only and disposes the client.
+    /// Await host commands before giving PrepareAsync exclusive use of the client.</remarks>
     public static ImapClient CreateImapClient() => new ObservedImapClient();
 
     /// <summary>Binds a session to a folder from <see cref="CreateImapClient"/>. The caller owns authentication, selection, IDLE and recovery.</summary>
@@ -30,7 +31,10 @@ public sealed class MailDeltaSession
     }
 
     /// <summary>Returns a complete observation relative to the last committed checkpoint. An overlapping call fails immediately.</summary>
-    /// <remarks>Persist the projection and next checkpoint together using BaseRevision as a compare-and-swap condition.</remarks>
+    /// <remarks>Each UID search requires one membership reply for that command, including an empty result.
+    /// An extended reply must carry its command tag and the UID marker. An incomplete attempt discards its
+    /// observations. Keep the committed state on failure. Persist a successful batch and its next checkpoint
+    /// together using BaseRevision as a compare-and-swap condition.</remarks>
     public async Task<MailDeltaBatch> PrepareAsync(MailCheckpoint? previous, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

@@ -81,3 +81,4 @@ KeelMatrix.MailDelta.MailMessageState.Keywords.get -> System.Collections.Generic
 KeelMatrix.MailDelta.MailMessageState.Uid.get -> uint
 static KeelMatrix.MailDelta.MailCheckpointCodec.Decode(byte[]! utf8Json) -> KeelMatrix.MailDelta.MailCheckpoint!
 static KeelMatrix.MailDelta.MailCheckpointCodec.Encode(KeelMatrix.MailDelta.MailCheckpoint! checkpoint) -> byte[]!
+static KeelMatrix.MailDelta.MailDeltaSession.CreateImapClient() -> MailKit.Net.Imap.ImapClient!

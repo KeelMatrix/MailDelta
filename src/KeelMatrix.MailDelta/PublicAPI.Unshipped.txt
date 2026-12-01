@@ -1,2 +1,1 @@
 #nullable enable
-static KeelMatrix.MailDelta.MailDeltaSession.CreateImapClient() -> MailKit.Net.Imap.ImapClient!

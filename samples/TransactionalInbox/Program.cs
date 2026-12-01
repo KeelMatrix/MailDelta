@@ -1,4 +1,5 @@
 using KeelMatrix.MailDelta;
+using MailKit.Search;
 using TransactionalInbox;
 
 // The validation harness runs these two modes in disposable processes and databases.
@@ -45,6 +46,9 @@ try
     using var workerClient = await server.OpenAsync();
     var worker = new MailDeltaSession(workerClient.Inbox, binding);
     var committed = workerStore.Load(binding)!;
+    // An application search can finish on the same client immediately before a poll.
+    var hostIds = await client.Inbox.SearchAsync(SearchQuery.All);
+    Require(hostIds.Select(id => id.Id).SequenceEqual(new uint[] { 2, 4 }));
     Require(store.Commit(await session.PrepareAsync(committed)) == CommitResult.Unchanged);
 
     server.Flags.Remove(2);

@@ -24,7 +24,7 @@ internal sealed class SearchEvidence
     {
         foreach (byte b in bytes)
         {
-            if (Invalid) return;
+            if (!basic && !extended) return;
             if (Tag == null)
             {
                 if (b != ' ')
@@ -32,12 +32,18 @@ internal sealed class SearchEvidence
                     if (tagLength == tag.Length || (tagLength == 0 ? b is < (byte)'A' or > (byte)'Z' : b is < (byte)'0' or > (byte)'9'))
                     {
                         Invalid = true;
+                        basic = extended = false;
                         return;
                     }
                     tag[tagLength++] = (char)b;
                     continue;
                 }
-                if (tagLength < 2) { Invalid = true; return; }
+                if (tagLength < 2)
+                {
+                    Invalid = true;
+                    basic = extended = false;
+                    return;
+                }
                 Tag = new string(tag, 0, tagLength);
             }
 
@@ -45,7 +51,7 @@ internal sealed class SearchEvidence
             extended &= commandOffset < ExtendedCommand.Length && b == ExtendedCommand[commandOffset];
             commandOffset++;
             Sent = basic && commandOffset == BasicCommand.Length || extended && commandOffset == ExtendedCommand.Length;
-            Invalid = !basic && !extended;
+            Invalid |= !basic && !extended;
         }
     }
 }

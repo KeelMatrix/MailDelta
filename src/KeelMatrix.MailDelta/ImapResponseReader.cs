@@ -7,12 +7,12 @@ internal sealed class ImapResponseReader
 {
     private enum Part
     {
-        Start, Untagged, Tagged, StatusText, Completion, Ignore, BasicIds, ExtendedStart,
+        Start, Untagged, Tagged, HostTag, StatusText, Completion, HostCompletion, Ignore, BasicIds, ExtendedStart,
         CorrelatorName, CorrelatorTag, CorrelatorClose, UidMarker, ExtendedItems, UidSet, End, Invalid
     }
 
     private enum Lex { Normal, Quoted, Escape, LiteralSize, LiteralEnd, LiteralCr, LiteralLf, LiteralBytes }
-    private enum Word { Star, Ok, No, Bad, Bye, Preauth, Search, Esearch, Tag, Uid, All, CommandTag, Number, Set, Open, Close, Other }
+    private enum Word { Star, Ok, No, Bad, Bye, Preauth, Search, Esearch, Tag, Uid, All, CommandTag, MailKitTag, Number, Set, Open, Close, Other }
     private static readonly (string Text, Word Kind)[] Words =
     [
         ("*", Word.Star), ("OK", Word.Ok), ("NO", Word.No), ("BAD", Word.Bad), ("BYE", Word.Bye),
@@ -28,6 +28,7 @@ internal sealed class ImapResponseReader
     private bool started;
     private bool resultLine;
     private bool unclaimedResult;
+    private bool hostCommandPending;
     private long remaining;
     private bool hasSize;
 
@@ -35,22 +36,41 @@ internal sealed class ImapResponseReader
     private int length;
     private int candidates;
     private bool sameTag;
+    private bool mailKitTag;
     private bool numeric;
     private bool sequenceSet;
 
-    internal void Begin(SearchEvidence evidence)
+    internal void Write(ReadOnlySpan<byte> bytes)
     {
-        current = evidence;
-        evidence.Invalid = poisoned || started || unclaimedResult;
-        unclaimedResult = false;
+        if (bytes.IsEmpty) return;
+        if (current == null)
+        {
+            // A host write opens one ordinary exchange. Never inspect its contents.
+            hostCommandPending = true;
+            return;
+        }
+        current.ReadCommand(bytes);
+        if (current.Sent && started) current.Invalid = true;
     }
 
-    internal void End() => current = null;
+    internal SearchEvidence Begin()
+    {
+        current = new SearchEvidence { Invalid = poisoned || started || unclaimedResult };
+        hostCommandPending = false;
+        return current;
+    }
+
+    internal void End()
+    {
+        if (current is { Sent: true, Completed: false }) unclaimedResult = true;
+        current = null;
+    }
 
     internal void Reset()
     {
+        if (current != null) current.Invalid = true;
         current = null;
-        poisoned = unclaimedResult = false;
+        poisoned = unclaimedResult = hostCommandPending = false;
         NextLine();
     }
 
@@ -85,9 +105,17 @@ internal sealed class ImapResponseReader
             if (cr)
             {
                 if (b != '\n') { LoseFraming(); continue; }
-                if (part == Part.Completion && current != null) current.Completed = true;
-                if (resultLine && current != null && part is not (Part.BasicIds or Part.ExtendedItems or Part.End))
-                    current.Invalid = true;
+                if (part == Part.Completion && current != null)
+                {
+                    current.Completed = true;
+                    unclaimedResult = false;
+                }
+                if (part == Part.HostCompletion) hostCommandPending = unclaimedResult = false;
+                if (resultLine && current is { Sent: true, Completed: false })
+                {
+                    current.Invalid |= current.SawResult || part is not (Part.BasicIds or Part.ExtendedItems or Part.End);
+                    current.SawResult = true;
+                }
                 NextLine();
                 continue;
             }
@@ -113,7 +141,7 @@ internal sealed class ImapResponseReader
             }
             // A greeting, continuation or status has free text. Quotes and braces
             // there have no framing meaning.
-            if (part is Part.StatusText or Part.Completion) continue;
+            if (part is Part.StatusText or Part.Completion or Part.HostCompletion) continue;
             switch (b)
             {
                 case (byte)' ':
@@ -162,7 +190,7 @@ internal sealed class ImapResponseReader
     private void LoseFraming()
     {
         poisoned = true;
-        if (current != null) current.Invalid = true;
+        if (current is { Completed: false }) current.Invalid = true;
     }
 
     private void Append(byte b)
@@ -172,10 +200,12 @@ internal sealed class ImapResponseReader
         {
             candidates = part is Part.Ignore or Part.BasicIds or Part.UidSet ? 0 : (1 << Words.Length) - 1;
             sameTag = tag != null && part is Part.Start or Part.CorrelatorTag;
+            mailKitTag = hostCommandPending && part == Part.Start;
             numeric = sequenceSet = true;
         }
         sameTag &= tag != null && length < tag.Length && b == tag[length];
         bool digit = b is >= (byte)'0' and <= (byte)'9';
+        mailKitTag &= length == 0 ? b is >= (byte)'A' and <= (byte)'Z' : digit;
         numeric &= digit;
         sequenceSet &= digit || b is (byte)':' or (byte)',';
         if (candidates != 0)
@@ -193,6 +223,7 @@ internal sealed class ImapResponseReader
         length = 0;
         if (size == 0) return Word.Other;
         if (sameTag && current?.Tag?.Length == size) return Word.CommandTag;
+        if (mailKitTag && size >= 2) return Word.MailKitTag;
         if (candidates != 0)
             for (int i = 0; i < Words.Length; i++)
                 if ((candidates & (1 << i)) != 0 && size == Words[i].Text.Length) return Words[i].Kind;
@@ -209,10 +240,18 @@ internal sealed class ImapResponseReader
         switch (part)
         {
             case Part.Start:
-                part = word switch { Word.Star => Part.Untagged, Word.CommandTag => Part.Tagged, _ => Part.StatusText };
+                part = word switch { Word.Star => Part.Untagged, Word.CommandTag => Part.Tagged, Word.MailKitTag => Part.HostTag, _ => Part.StatusText };
+                break;
+            case Part.HostTag:
+                part = word is Word.Ok or Word.No or Word.Bad ? Part.HostCompletion : Part.StatusText;
                 break;
             case Part.Tagged:
-                part = word == Word.Ok && current is { Sent: true, Completed: false } ? Part.Completion : Part.StatusText;
+                if (current is { Sent: true, Completed: false } && word is Word.Ok or Word.No or Word.Bad)
+                {
+                    current.Invalid |= word != Word.Ok;
+                    part = Part.Completion;
+                }
+                else part = Part.StatusText;
                 break;
             case Part.Untagged:
                 if (word is Word.Search or Word.Esearch)
@@ -221,12 +260,16 @@ internal sealed class ImapResponseReader
                     if (current is not { Sent: true, Completed: false })
                     {
                         unclaimedResult = true;
+                        if (current is { Completed: false }) current.Invalid = true;
                         part = Part.Ignore;
                         break;
                     }
-                    current.Invalid |= current.SawResult || word == Word.Esearch && !current.Extended;
-                    current.SawResult = true;
-                    part = word == Word.Search ? Part.BasicIds : Part.ExtendedStart;
+                    part = (word, current.Extended) switch
+                    {
+                        (Word.Search, false) => Part.BasicIds,
+                        (Word.Esearch, true) => Part.ExtendedStart,
+                        _ => Part.Invalid
+                    };
                 }
                 else part = word is Word.Ok or Word.No or Word.Bad or Word.Bye or Word.Preauth ? Part.StatusText : Part.Ignore;
                 break;
@@ -234,7 +277,7 @@ internal sealed class ImapResponseReader
                 if (word != Word.Number) part = Part.Invalid;
                 break;
             case Part.ExtendedStart:
-                part = word switch { Word.Open => Part.CorrelatorName, Word.Uid => Part.ExtendedItems, _ => Part.Invalid };
+                part = word == Word.Open ? Part.CorrelatorName : Part.Invalid;
                 break;
             case Part.CorrelatorName: part = word == Word.Tag ? Part.CorrelatorTag : Part.Invalid; break;
             case Part.CorrelatorTag: part = word == Word.CommandTag ? Part.CorrelatorClose : Part.Invalid; break;

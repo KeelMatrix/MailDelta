@@ -67,6 +67,7 @@ internal sealed class LoopbackInbox : IAsyncDisposable
             try
             {
                 await writer.WriteLineAsync($"* PREAUTH [CAPABILITY {Capabilities}] synthetic inbox");
+                string? previousSearchTag = null;
                 while (await reader.ReadLineAsync(stopping.Token) is { } line)
                 {
                     int space = line.IndexOf(' ');
@@ -78,8 +79,10 @@ internal sealed class LoopbackInbox : IAsyncDisposable
                     foreach (var part in reply)
                     {
                         if (part == "{disconnect}") return;
-                        await writer.WriteLineAsync(part.Replace("{tag}", tag, StringComparison.Ordinal));
+                        await writer.WriteLineAsync(part.Replace("{tag}", tag, StringComparison.Ordinal)
+                            .Replace("{previous-search-tag}", previousSearchTag, StringComparison.Ordinal));
                     }
+                    if (command.StartsWith("UID SEARCH ", StringComparison.Ordinal)) previousSearchTag = tag;
                 }
             }
             catch (IOException) { } // Cancellation can close a MailKit socket mid-command.
@@ -89,6 +92,8 @@ internal sealed class LoopbackInbox : IAsyncDisposable
 
     private string[] DefaultReply(string command)
     {
+        if (command == "LIST \"\" \"\"")
+            return ["* LIST (\\Noselect) \"/\" \"\"", "{tag} OK namespace"];
         if (command.StartsWith("LIST ", StringComparison.Ordinal) || command.StartsWith("XLIST ", StringComparison.Ordinal))
             return ["* LIST (\\HasNoChildren) \"/\" \"INBOX\"", "{tag} OK listed"];
         if (command == "CAPABILITY") return [$"* CAPABILITY {Capabilities}", "{tag} OK capabilities"];
