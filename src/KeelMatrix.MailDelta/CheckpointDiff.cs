@@ -34,6 +34,6 @@ internal static class CheckpointDiff
         var next = kind == MailDeltaKind.Unchanged ? previous! : new MailCheckpoint(binding, generation, Guid.NewGuid(), current);
         return new MailDeltaBatch(kind, previous?.Revision, next,
             kind is MailDeltaKind.Initial or MailDeltaKind.Reset ? current : Array.Empty<MailMessageState>(),
-            added.AsReadOnly(), changes.AsReadOnly(), removed.AsReadOnly());
+            new Snapshot<MailMessageState>(added), new Snapshot<MailFlagChange>(changes), new Snapshot<uint>(removed));
     }
 }

@@ -1,16 +1,21 @@
 # KeelMatrix.MailDelta
 
-Reconcile an IMAP folder into repeatable UID and flag deltas with caller-owned checkpoints. This library integrates with an existing MailKit 5.x client.
+Reconcile an IMAP folder into repeatable UID and flag deltas with caller-owned checkpoints. Create a caller-owned MailKit 5.x client with `MailDeltaSession.CreateImapClient()` before connecting.
 
 ```sh
 dotnet add package KeelMatrix.MailDelta --version 0.1.0
 ```
 
-Give the call exclusive use of an authenticated client with its folder selected read-only and IDLE stopped.
+The host connects, authenticates, selects the folder read-only and stops IDLE. Give each call exclusive use of the entire client. Applications with a custom client or logger can use a separate factory-created client.
 
 ```csharp
 using KeelMatrix.MailDelta;
 
+using var client = MailDeltaSession.CreateImapClient();
+await client.ConnectAsync(host, 993, MailKit.Security.SecureSocketOptions.SslOnConnect, cancellationToken);
+await client.AuthenticateAsync(credentials, cancellationToken);
+var folder = client.Inbox;
+await folder.OpenAsync(MailKit.FolderAccess.ReadOnly, cancellationToken);
 var session = new MailDeltaSession(folder, new MailboxBinding(accountKey, folder.FullName));
 var previous = committedBytes is null ? null : MailCheckpointCodec.Decode(committedBytes);
 var batch = await session.PrepareAsync(previous, cancellationToken);
@@ -21,6 +26,6 @@ if (batch.Kind != MailDeltaKind.Unchanged)
 }
 ```
 
-Build or replace the projection from `Current` on Initial or Reset. Apply additions, removals and flag changes on Delta. Retain the previous revision on failure and recover the connection before retrying. The 10,000-message envelope bounds accepted state. Polls can miss transient changes. Protect checkpoint bytes in storage.
+Build or replace the projection from `Current` on Initial or Reset. Apply additions, removals and flag changes on Delta. Both membership searches require an explicit reply. An incomplete observation produces no batch. Retain the previous revision on failure and recover the connection before retrying. Checkpoint messages, keywords and changes are immutable. The 10,000-message limit applies to distinct UIDs. Polls can miss transient changes. Protect checkpoint bytes in storage.
 
 The [SQLite transaction sample](https://github.com/KeelMatrix/MailDelta/tree/main/samples/TransactionalInbox) shows concurrency and recovery. See the [checkpoint reference](https://github.com/KeelMatrix/MailDelta/blob/main/docs/checkpoints.md) for limits and error categories.

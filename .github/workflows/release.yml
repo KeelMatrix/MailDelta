@@ -12,6 +12,11 @@ env:
 
 jobs:
   validate:
+    timeout-minutes: 30
+    outputs:
+      stem: ${{ steps.files.outputs.stem }}
+      binary: ${{ steps.files.outputs.binary }}
+      symbols: ${{ steps.files.outputs.symbols }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -26,18 +31,33 @@ jobs:
       - name: Build and verify release artifacts
         shell: pwsh
         run: ./build/Validate.ps1 -OutputDirectory ./artifacts/packages -ScratchDirectory $env:RUNNER_TEMP
+      - name: Identify the inspected package and symbols
+        id: files
+        shell: pwsh
+        run: |
+          $stem = "KeelMatrix.MailDelta.$($env:GITHUB_REF_NAME.Substring(1))"
+          $files = ./build/Get-ReleaseFiles.ps1 -PackageDirectory artifacts/packages -Stem $stem
+          "stem=$stem" >> $env:GITHUB_OUTPUT
+          "binary=$((Get-FileHash -LiteralPath $files[0].FullName).Hash)" >> $env:GITHUB_OUTPUT
+          "symbols=$((Get-FileHash -LiteralPath $files[1].FullName).Hash)" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v7
         with:
           name: packages
-          path: artifacts/packages/
+          path: |
+            artifacts/packages/${{ steps.files.outputs.stem }}.nupkg
+            artifacts/packages/${{ steps.files.outputs.stem }}.snupkg
           if-no-files-found: error
   publish:
+    timeout-minutes: 10
+    env:
+      STEM: ${{ needs.validate.outputs.stem }}
     needs: validate
     runs-on: ubuntu-24.04
     permissions:
       id-token: write
       contents: write
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: packages
@@ -45,6 +65,15 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '11.0.100'
+      - name: Verify downloaded release files
+        shell: pwsh
+        env:
+          BINARY_SHA256: ${{ needs.validate.outputs.binary }}
+          SYMBOLS_SHA256: ${{ needs.validate.outputs.symbols }}
+        run: |
+          $files = ./build/Get-ReleaseFiles.ps1 -PackageDirectory packages -Stem $env:STEM
+          if ((Get-FileHash -LiteralPath $files[0].FullName).Hash -cne $env:BINARY_SHA256 -or
+              (Get-FileHash -LiteralPath $files[1].FullName).Hash -cne $env:SYMBOLS_SHA256) { throw 'Downloaded artifacts differ from validation.' }
       - uses: NuGet/login@v1
         id: login
         with:
@@ -54,10 +83,10 @@ jobs:
         env:
           NUGET_TOKEN: ${{ steps.login.outputs.NUGET_API_KEY }}
         run: |
-          $file = "packages/KeelMatrix.MailDelta.$($env:GITHUB_REF_NAME.Substring(1)).nupkg"
+          $file = "packages/$env:STEM.nupkg"
           dotnet nuget push $file --api-key $env:NUGET_TOKEN --source https://api.nuget.org/v3/index.json
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" packages/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" "packages/$STEM.nupkg" "packages/$STEM.snupkg" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes

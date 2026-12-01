@@ -8,13 +8,15 @@ A message key is the account key, folder name, UIDVALIDITY and UID together. The
 {"schema":1,"mailbox":{"account":"account-opaque-key","folder":"INBOX"},"uidValidity":7,"revision":"11111111-1111-4111-8111-111111111111","messages":[{"uid":2,"flags":1,"keywords":["FLAG"]}]}
 ```
 
-The codec writes compact UTF-8 with default JSON escaping and stable property order. Revision is a random nonempty GUID for a changed observation. Generation and UIDs are positive 32-bit unsigned integers. Messages sort by UID. Seen, Answered, Flagged, Deleted and Draft occupy bits 1, 2, 4, 8 and 16 respectively. Recent and capability flags are excluded. Printable non-space ASCII keywords, including extension tokens, are uppercased, deduplicated and sorted ordinally.
+The codec writes compact UTF-8 with default JSON escaping and stable property order. Revision is a random nonempty GUID for a changed observation, with 8-4-4-4-12 hexadecimal digits separated by hyphens. The decoder accepts either hex case. Encoding uses lowercase. Generation and UIDs are positive 32-bit unsigned integers. Messages sort by UID. Seen, Answered, Flagged, Deleted and Draft occupy bits 1, 2, 4, 8 and 16 respectively. None of the five system flag names may appear as keywords, in any case. The reserved tokens `\Recent` and `\*` are also excluded. Printable non-space ASCII keywords, including extension tokens, are uppercased, deduplicated and sorted ordinally.
 
-The decoder accepts JSON whitespace and property reordering. It rejects extra, missing and duplicate fields, duplicate UIDs or normalized keywords, invalid tokens, invalid flags, malformed UTF-8, BOM, comments and trailing commas. The fixed caps are 16,777,216 bytes and JSON depth 6. Future formats require an explicit migration.
+The decoder accepts JSON whitespace and property reordering. It rejects extra, missing and duplicate fields, duplicate UIDs or normalized keywords, invalid tokens, invalid flags, malformed UTF-8, BOM, comments and trailing commas. The fixed caps are 16,777,216 bytes and JSON depth 6. Each published checkpoint and its nested collections are immutable.
+
+For a format change, preserve the v1 example above and its [canonical round-trip tests](../tests/KeelMatrix.MailDelta.Tests/CodecTests.cs). Add a versioned example and fixtures for the new format, specify how existing bytes are migrated or rejected, and record the compatibility impact in the [changelog](../CHANGELOG.md).
 
 ## Observation options
 
-Each session validates and copies its options when constructed.
+Create the MailKit client with `MailDeltaSession.CreateImapClient()` and select its folder read-only before preparing an observation. A session rejects a folder from another client with `ArgumentException`. Each session validates and copies its options when constructed.
 
 | Option | Default | Inclusive range |
 | --- | ---: | --- |
@@ -26,7 +28,7 @@ Each session validates and copies its options when constructed.
 | MaxKeywordUtf8Bytes | 256 | 1–256 |
 | MaxTotalKeywordUtf8Bytes | 1,048,576 | 1–1,048,576 |
 
-The deadline covers validation, commands, any retry and publication. Stricter accepted-state limits also apply to a previously decoded checkpoint before network I/O. In a synthetic Windows x64 run (.NET 10, Ryzen 7 5800H), 10,000 messages with Seen and two keywords required 50 FETCH commands and two searches. The test process including the loopback server allocated about 85 MB in 395 ms. Run the capacity test to measure on your host. Network latency, IMAP parsing and server behavior affect production cost.
+An empty result requires an explicit SEARCH reply or an ESEARCH reply marked UID for that command. A tagged success alone cannot establish membership. An incomplete first search or recheck discards the whole attempt. A retry repeats both searches and all required fetches. If the client loses framing, reconnect before retrying. The deadline covers validation, commands, any retry and publication. Stricter accepted-state limits also apply to a previously decoded checkpoint before network I/O. In a synthetic Windows x64 run (.NET 10, Ryzen 7 5800H), 10,000 messages with Seen and two keywords required 50 FETCH commands and two searches. The test process including the loopback server allocated about 85 MB in 395 ms. Run the capacity test to measure on your host. Network latency, IMAP parsing and server behavior affect production cost.
 
 ## Errors and storage
 

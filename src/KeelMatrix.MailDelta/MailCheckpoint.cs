@@ -34,7 +34,7 @@ public sealed class MailMessageState
     /// <summary>Gets the five tracked system-flag bits.</summary>
     public MailFlags Flags { get; }
 
-    /// <summary>Gets unique uppercase ASCII tokens in ordinal order.</summary>
+    /// <summary>Gets immutable, unique uppercase ASCII keywords in ordinal order, excluding reserved IMAP flags.</summary>
     public IReadOnlyList<string> Keywords { get; }
 }
 

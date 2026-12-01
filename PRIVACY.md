@@ -1,5 +1,5 @@
 # Privacy
 
-MailDelta reads UID membership, system flags, keywords and folder generation from the selected folder. It uses the account key and folder name to bind a checkpoint. It sends no demand telemetry, writes no checkpoint files, and operates on the connection supplied by the host.
+MailDelta reads UID membership, system flags, keywords and folder generation from the selected folder. It uses the account key and folder name to bind a checkpoint. It sends no demand telemetry, writes no checkpoint files, and uses a caller-owned connection created with `MailDeltaSession.CreateImapClient()`. Its in-memory observer checks protocol framing, the generated search tag and reply structure. It skips literal payloads and ignores client traffic outside the two UID searches and their retries. It writes no protocol transcript and exports no mail, credentials or connection details.
 
-Checkpoint metadata can identify people, projects or folders. The host controls encryption, authentication, access, backups, retention and deletion. Product errors expose a category and phase. MailKit protocol logging, host event handlers and operational exporters have separate disclosure risks. Use synthetic data when reporting problems.
+Checkpoint metadata can identify people, projects or folders. The host controls encryption, authentication, access, backups, retention and deletion. Product errors expose a category and phase. Host event handlers and operational exporters have separate disclosure risks. Use synthetic data when reporting problems.

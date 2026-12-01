@@ -2,18 +2,24 @@
 
 Reconcile an IMAP folder into repeatable UID and flag deltas with caller-owned checkpoints. Use MailDelta with MailKit 5.x when an inbox projection must catch up after a restart or reconnect, including when deletions and arrivals leave the message count unchanged.
 
-## Quick Start
+## Install
 
 ```sh
 dotnet add package KeelMatrix.MailDelta --version 0.1.0
 ```
 
-Connect and authenticate with MailKit using the host’s TLS policy. Open the folder read-only, exit IDLE, and give the session exclusive use of the entire client, including event handlers. Choose an opaque account key that stays unique to the authenticated account.
+## Quick Start
+
+Create the MailKit client with `MailDeltaSession.CreateImapClient()` before connecting. The host owns the client, TLS policy, credentials and folder selection. Open the folder read-only, exit IDLE, and give the session exclusive use of the entire client, including event handlers. Choose an opaque account key that stays unique to the authenticated account.
 
 ```csharp
 using KeelMatrix.MailDelta;
 
-// folder is the host's selected MailKit.IMailFolder.
+using var client = MailDeltaSession.CreateImapClient();
+await client.ConnectAsync(host, 993, MailKit.Security.SecureSocketOptions.SslOnConnect, cancellationToken);
+await client.AuthenticateAsync(credentials, cancellationToken);
+var folder = client.Inbox;
+await folder.OpenAsync(MailKit.FolderAccess.ReadOnly, cancellationToken);
 var binding = new MailboxBinding("account-opaque-key", folder.FullName);
 var session = new MailDeltaSession(folder, binding);
 MailCheckpoint? previous = savedBytes is null ? null : MailCheckpointCodec.Decode(savedBytes);
@@ -28,7 +34,7 @@ if (batch.Kind != MailDeltaKind.Unchanged)
 }
 ```
 
-Here `savedBytes` comes from the last committed transaction. The executable [SQLite example](samples/TransactionalInbox) implements that transaction, handles competing workers and restarts from the committed bytes.
+Here `savedBytes` comes from the last committed transaction. The executable [SQLite example](samples/TransactionalInbox) implements that transaction, handles competing workers and restarts from the committed bytes. The [contributor instructions](CONTRIBUTING.md) show how to run the sample against a locally built package.
 
 | Batch | What to apply |
 | --- | --- |
@@ -39,11 +45,11 @@ Here `savedBytes` comes from the last committed transaction. The executable [SQL
 
 ## Observation and recovery
 
-MailDelta compares two UID searches around sequential UID/FLAGS fetches. One bounded retry covers changing membership or incomplete summaries. The result describes an interval. Concurrent flag edits can straddle it, and a message that arrives and disappears between observations can go unseen. MailKit’s upstream sync example supplies the protocol primitives. MailDelta adds validated restart state, normalized deltas and an explicit commit boundary. [MailKit synchronization example](https://github.com/jstedfast/MailKit/blob/5.0.0/Documentation/Examples/ImapSyncExamples.cs)
+MailDelta compares two UID searches around sequential UID/FLAGS fetches. Each search must return explicit membership, including an explicit reply for an empty folder. Extended replies must identify UIDs. One bounded retry starts the observation again if membership changes, a reply is incomplete or a requested summary is missing. The result describes an interval. Concurrent flag edits can straddle it, and a message that arrives and disappears between observations can go unseen. MailKit’s upstream sync example supplies the protocol primitives. MailDelta adds validated restart state, normalized deltas and an explicit commit boundary. [MailKit synchronization example](https://github.com/jstedfast/MailKit/blob/5.0.0/Documentation/Examples/ImapSyncExamples.cs)
 
-The accepted envelope is 10,000 messages with bounded keyword metadata. MailKit may allocate server responses before these limits apply. Use a trusted endpoint. The library downloads UID and flag data only. It targets `net8.0` and `netstandard2.0`. The host matrix is .NET 10 and 11 on Windows x64, Linux glibc x64 and macOS arm64.
+Duplicate UIDs and overlapping ranges count once toward the 10,000-message limit. Results and checkpoint collections are immutable. Keyword count and size have separate limits. MailKit may allocate server responses before these limits apply. Use a trusted endpoint. The library downloads UID and flag data only. It targets `net8.0` and `netstandard2.0`. The host matrix is .NET 10 and 11 on Windows x64, Linux glibc x64 and macOS arm64.
 
-On failure, keep the committed checkpoint. Inspect the connection, reconnect and reselect as necessary, then prepare again. A cancelled MailKit command can disconnect the client. The host owns IDLE, credentials, selection and disposal. One session accepts one active call. The host must also prevent overlap across sessions sharing a client.
+On failure, keep the committed checkpoint. Inspect the connection, reconnect and reselect as necessary, then prepare again. A cancelled MailKit command can disconnect the client. A folder from an ordinary or custom client is rejected when constructing the session. Hosts that supply a custom client or protocol logger can open a separate factory-created client for MailDelta. The host owns IDLE, credentials, selection and disposal. One session accepts one active call. The host must also prevent overlap across sessions sharing a client.
 
 Checkpoints contain private mailbox metadata and require protected storage. The library emits no demand telemetry. See the [checkpoint and limits reference](docs/checkpoints.md), [privacy policy](PRIVACY.md), [security policy](SECURITY.md) and [changelog](CHANGELOG.md).
 

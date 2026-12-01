@@ -29,7 +29,7 @@ public sealed class MailFlagChange
     public MailMessageState After { get; }
 }
 
-/// <summary>A prepared result. The host commits projection and checkpoint in one transaction.</summary>
+/// <summary>An immutable prepared result. The host commits projection and checkpoint in one transaction.</summary>
 public sealed class MailDeltaBatch
 {
     internal MailDeltaBatch(MailDeltaKind kind, Guid? baseRevision, MailCheckpoint nextCheckpoint, IReadOnlyList<MailMessageState> current, IReadOnlyList<MailMessageState> added, IReadOnlyList<MailFlagChange> flagsChanged, IReadOnlyList<uint> removed)

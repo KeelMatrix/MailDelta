@@ -14,10 +14,24 @@ $stem = "$id.$($p.Version)"
 function Equal-Set($actual, $expected, $label) {
     if (Compare-Object @($actual | Sort-Object) @($expected | Sort-Object) -CaseSensitive) { throw "Unexpected $label. Actual: $actual" }
 }
-Equal-Set $manifest.packages.Keys @($id) 'website packages'
-if ($manifest.schemaVersion -ne 1 -or $manifest.packages[$id].role -cne 'primary' -or
+$projects = @(git -C $root ls-files --cached --others --exclude-standard -- '*.csproj' '*.fsproj' '*.vbproj')
+if ($LASTEXITCODE) { throw 'Cannot enumerate repository projects.' }
+$packable = @(foreach ($path in $projects) {
+    $evaluated = dotnet msbuild (Join-Path $root $path) -nologo -getProperty:IsPackable,PackageId
+    if ($LASTEXITCODE) { throw "Cannot evaluate $path." }
+    $metadata = ($evaluated | ConvertFrom-Json).Properties
+    if ($metadata.IsPackable -eq 'true') { $metadata.PackageId }
+})
+Equal-Set $packable @($id) 'packable projects'
+Equal-Set $manifest.packages.Keys $packable 'website packages'
+function Check-Classification([string[]]$tags) {
+    Equal-Set @($tags -imatch '^keelmatrix-(public-product|internal-package)$') @("keelmatrix-$($manifest.packages[$id].visibility)") 'visibility tags'
+    Equal-Set @($tags -imatch '^keelmatrix-(primary|component)$') @("keelmatrix-$($manifest.packages[$id].role)") 'role tags'
+}
+if (($manifest.schemaVersion -isnot [long] -and $manifest.schemaVersion -isnot [int]) -or $manifest.schemaVersion -ne 1 -or $manifest.packages[$id].role -cne 'primary' -or
     $manifest.packages[$id].visibility -cne 'public-product') { throw 'Invalid package classification.' }
-Equal-Set (Get-ChildItem -File -LiteralPath $PackageDirectory).Name @("$stem.nupkg", "$stem.snupkg") 'output files'
+Check-Classification ($p.PackageTags -split ';')
+$null = & "$PSScriptRoot/Get-ReleaseFiles.ps1" -PackageDirectory $PackageDirectory -Stem $stem
 
 function Read-Entry($entry) {
     $reader = [IO.StreamReader]::new($entry.Open())
@@ -74,15 +88,22 @@ foreach ($extension in @('snupkg','nupkg')) {
                 $expected += "lib/$tfm/$id.dll", "lib/$tfm/$id.xml"
             }
         }
-        if ($extension -eq 'nupkg') {
-            Equal-Set ($meta.tags -split ' ') ($p.PackageTags -split ';') 'package tags'
-            $groups = @($meta.dependencies.group)
-            Equal-Set $groups.targetFramework @('net8.0','.NETStandard2.0') 'dependency groups'
-            foreach ($group in $groups) {
-                $deps = @('MailKit','System.Text.Json','System.Formats.Asn1')
-                if ($group.targetFramework -eq '.NETStandard2.0') { $deps += 'System.Text.Encoding.CodePages' }
-                Equal-Set $group.dependency.id $deps 'runtime dependencies'
+        $tags = @($meta.tags -split '\s+')
+        Check-Classification $tags
+        Equal-Set $tags ($p.PackageTags -split ';') "$extension package tags"
+        $groups = @($meta.dependencies.group)
+        Equal-Set $groups.targetFramework @('net8.0','.NETStandard2.0') "$extension dependency groups"
+        foreach ($group in $groups) {
+            $ranges = @{'MailKit'='[5.0.0,6.0.0)'; 'System.Text.Json'='10.0.15'; 'System.Formats.Asn1'='10.0.15'}
+            if ($group.targetFramework -ceq '.NETStandard2.0') { $ranges['System.Text.Encoding.CodePages'] = '10.0.15' }
+            Equal-Set $group.dependency.id $ranges.Keys "$extension runtime dependencies"
+            foreach ($dependency in $group.dependency) {
+                if (($dependency.version -replace ',\s*', ',') -cne $ranges[$dependency.id]) {
+                    throw "Unexpected $extension dependency range for $($dependency.id) on $($group.targetFramework)."
+                }
             }
+        }
+        if ($extension -eq 'nupkg') {
             foreach ($name in @('README.md','LICENSE','THIRD-PARTY-NOTICES.md')) {
                 $source = if ($name -eq 'README.md') { Join-Path (Split-Path $project) $name } else { Join-Path $root $name }
                 Check-File $archive $name $source

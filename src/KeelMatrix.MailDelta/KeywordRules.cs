@@ -12,11 +12,14 @@ internal static class KeywordRules
             {
                 if (string.IsNullOrEmpty(token) || token.Length > limits.MaxKeywordUtf8Bytes ||
                     token.Any(c => c < '!' || c > '~')) throw Invalid(phase);
-                if (!unique.Add(token.ToUpperInvariant()) && rejectDuplicates) throw Invalid(phase);
+                string normalized = token.ToUpperInvariant();
+                if (normalized is @"\SEEN" or @"\ANSWERED" or @"\FLAGGED" or @"\DELETED" or @"\DRAFT" or @"\RECENT" or @"\*")
+                    throw Invalid(phase);
+                if (!unique.Add(normalized) && rejectDuplicates) throw Invalid(phase);
                 if (unique.Count > limits.MaxKeywordsPerMessage) throw Invalid(phase);
             }
         }
-        return Array.AsReadOnly(unique.ToArray());
+        return new Snapshot<string>(unique);
     }
 
     internal static void Count(MailMessageState message, MailDeltaOptions limits, MailDeltaPhase phase, ref int total)

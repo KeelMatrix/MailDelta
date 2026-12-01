@@ -71,6 +71,12 @@ try
     catch (MailDeltaException e) when (e.Code == MailDeltaErrorCode.ServerRejected) { }
     Require(store.Load(binding)!.Revision == beforeFailure.Revision);
 
+    server.Override = cmd => Task.FromResult<string[]?>(cmd == "UID SEARCH ALL" ? ["{tag} OK"] : null);
+    try { store.Commit(await session.PrepareAsync(beforeFailure)); throw new InvalidOperationException("Expected incomplete search."); }
+    catch (MailDeltaException e) when (e.Code == MailDeltaErrorCode.IncompleteObservation) { }
+    Require(workerStore.Load(binding)!.Revision == beforeFailure.Revision &&
+        workerStore.ReadProjection(binding).Select(row => row.Uid).SequenceEqual(new long[] { 4, 7 }));
+
     using var cancelled = new CancellationTokenSource();
     server.Override = cmd =>
     {

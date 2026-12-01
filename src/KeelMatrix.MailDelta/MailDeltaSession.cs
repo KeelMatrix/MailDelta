@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net.Sockets;
 using MailKit;
+using MailKit.Net.Imap;
 using MailKit.Search;
 
 namespace KeelMatrix.MailDelta;
@@ -9,15 +10,22 @@ namespace KeelMatrix.MailDelta;
 public sealed class MailDeltaSession
 {
     private readonly IMailFolder folder;
+    private readonly SearchObserver observer;
     private readonly MailboxBinding binding;
     private readonly MailDeltaOptions limits;
     private int active;
 
-    /// <summary>Binds a session to the folder. The caller owns authentication, selection, IDLE and recovery.</summary>
+    /// <summary>Creates a caller-owned MailKit client that can verify UID search replies.</summary>
+    /// <remarks>Connect, authenticate, select a folder read-only, and dispose the client in the host.</remarks>
+    public static ImapClient CreateImapClient() => new ObservedImapClient();
+
+    /// <summary>Binds a session to a folder from <see cref="CreateImapClient"/>. The caller owns authentication, selection, IDLE and recovery.</summary>
+    /// <exception cref="ArgumentException">The folder belongs to a client created outside the factory.</exception>
     public MailDeltaSession(IMailFolder folder, MailboxBinding binding, MailDeltaOptions? options = null)
     {
         this.folder = folder ?? throw new ArgumentNullException(nameof(folder));
         this.binding = binding ?? throw new ArgumentNullException(nameof(binding));
+        observer = ObservedImapClient.ForFolder(folder);
         limits = (options ?? new MailDeltaOptions()).Snapshot();
     }
 
@@ -64,6 +72,7 @@ public sealed class MailDeltaSession
                     phase = MailDeltaPhase.Search;
                     var membership = await SearchAsync(phase, deadline.Token).ConfigureAwait(false);
                     CheckGeneration(generation, phase);
+                    if (membership == null) continue;
                     var states = new List<MailMessageState>(membership.Length);
                     int totalBytes = 0;
                     phase = MailDeltaPhase.Fetch;
@@ -87,10 +96,10 @@ public sealed class MailDeltaSession
                     var recheck = await SearchAsync(phase, deadline.Token).ConfigureAwait(false);
                     CheckGeneration(generation, phase);
                     CheckDeadline();
-                    if (states.Count != membership.Length || !membership.SequenceEqual(recheck)) continue;
+                    if (recheck == null || states.Count != membership.Length || !membership.SequenceEqual(recheck)) continue;
 
                     phase = MailDeltaPhase.Publish;
-                    var result = CheckpointDiff.Prepare(previous, binding, generation, states.AsReadOnly());
+                    var result = CheckpointDiff.Prepare(previous, binding, generation, new Snapshot<MailMessageState>(states));
                     if (result.Kind != MailDeltaKind.Unchanged && MailCheckpointCodec.Encode(result.NextCheckpoint).Length > MailCheckpointCodec.MaxBytes)
                         throw new MailDeltaException(MailDeltaErrorCode.CapacityExceeded, phase);
                     CheckGeneration(generation, phase);
@@ -124,19 +133,44 @@ public sealed class MailDeltaSession
         }
     }
 
-    private async Task<UniqueId[]> SearchAsync(MailDeltaPhase phase, CancellationToken token)
+    private async Task<UniqueId[]?> SearchAsync(MailDeltaPhase phase, CancellationToken token)
     {
-        var ids = await folder.SearchAsync(SearchQuery.All, token).ConfigureAwait(false);
+        var evidence = observer.Begin();
+        IList<UniqueId> ids;
+        try
+        {
+            ids = await folder.SearchAsync(SearchQuery.All, token).ConfigureAwait(false);
+            if (!evidence.Accepted) return null;
+        }
+        finally
+        {
+            observer.End();
+        }
         var sorted = new SortedSet<uint>();
-        // MailKit 5.0 can wrap its range enumerator after the largest unsigned UID.
-        IEnumerable<UniqueId> members = ids;
+        // A MailKit set can contain overlapping or reversed ranges. Its raw count
+        // includes repetitions, and its enumerator can wrap at the largest UID.
         if (ids is UniqueIdSet set)
         {
-            CheckCount(set.Count, phase);
-            if (set.Contains(new UniqueId(uint.MaxValue)))
-                members = Enumerable.Range(0, set.Count).Select(i => set[i]);
+            foreach (string part in set.ToString().Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                token.ThrowIfCancellationRequested();
+                if (UniqueId.TryParse(part, out var single))
+                    Add(single);
+                else if (UniqueIdRange.TryParse(part, out var range))
+                {
+                    uint lower = Math.Min(range.Start.Id, range.End.Id);
+                    uint upper = Math.Max(range.Start.Id, range.End.Id);
+                    for (ulong uid = lower; uid <= upper; uid++) Add(new UniqueId((uint)uid));
+                }
+                else throw new MailDeltaException(MailDeltaErrorCode.ProtocolError, phase);
+            }
         }
-        foreach (var uid in members)
+        else
+        {
+            foreach (var uid in ids) Add(uid);
+        }
+
+        void Add(UniqueId uid)
         {
             if (!uid.IsValid) throw new MailDeltaException(MailDeltaErrorCode.ProtocolError, phase);
             sorted.Add(uid.Id);

@@ -1,5 +1,4 @@
 <Solution>
   <Project Path="src/KeelMatrix.MailDelta/KeelMatrix.MailDelta.csproj" />
-  <Project Path="samples/TransactionalInbox/TransactionalInbox.csproj" />
   <Project Path="tests/KeelMatrix.MailDelta.Tests/KeelMatrix.MailDelta.Tests.csproj" />
 </Solution>

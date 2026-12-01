@@ -11,6 +11,9 @@ TestResults/
 *.log
 *.cache
 artifacts/
+*.nupkg
+*.snupkg
+local-packages/
 .env
 .env.*
 .DS_Store

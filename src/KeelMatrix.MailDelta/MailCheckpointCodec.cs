@@ -40,7 +40,7 @@ public static class MailCheckpointCodec
         return bytes.ToArray();
     }
 
-    /// <summary>Reads a bounded schema v1 checkpoint. Throws a categorized codec error on malformed data.</summary>
+    /// <summary>Reads a bounded schema v1 checkpoint with a nonzero hyphenated hexadecimal revision. Reserved flag names in keywords are invalid.</summary>
     public static MailCheckpoint Decode(byte[] utf8Json)
     {
         if (utf8Json is null) throw new ArgumentNullException(nameof(utf8Json));
@@ -66,7 +66,8 @@ public static class MailCheckpointCodec
             var binding = new MailboxBinding(String(mailbox.GetProperty("account")), String(mailbox.GetProperty("folder")));
             uint generation = Nonzero(root.GetProperty("uidValidity"));
             string revisionText = String(root.GetProperty("revision"));
-            if (revisionText.Length != 36 || !Guid.TryParseExact(revisionText, "D", out var revision) || revision == Guid.Empty)
+            if (revisionText.Length != 36 || !Guid.TryParseExact(revisionText, "D", out var revision) || revision == Guid.Empty ||
+                !string.Equals(revisionText, revision.ToString("D"), StringComparison.OrdinalIgnoreCase))
                 throw Invalid();
 
             var array = root.GetProperty("messages");
@@ -84,7 +85,7 @@ public static class MailCheckpointCodec
                 KeywordRules.Count(message, Limits, MailDeltaPhase.Codec, ref total);
                 messages.Add(uid, message);
             }
-            return new MailCheckpoint(binding, generation, revision, Array.AsReadOnly(messages.Values.ToArray()));
+            return new MailCheckpoint(binding, generation, revision, new Snapshot<MailMessageState>(messages.Values));
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or ArgumentException or FormatException)
         {

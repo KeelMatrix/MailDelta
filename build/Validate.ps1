@@ -19,8 +19,6 @@ try {
     if ($LASTEXITCODE) { throw 'Release build failed.' }
     dotnet test tests/KeelMatrix.MailDelta.Tests -c Release --no-build --no-restore
     if ($LASTEXITCODE) { throw 'Tests failed.' }
-    dotnet run --project samples/TransactionalInbox -c Release --no-build --no-restore
-    if ($LASTEXITCODE) { throw 'SQLite transaction sample failed.' }
     dotnet pack src/KeelMatrix.MailDelta -c Release --no-build --no-restore -o $feed -p:ContinuousIntegrationBuild=true
     if ($LASTEXITCODE) { throw 'Package build failed.' }
     & "$PSScriptRoot/Test-Package.ps1" -PackageDirectory $feed

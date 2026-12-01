@@ -23,6 +23,7 @@
     <DebugType>portable</DebugType>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="KeelMatrix.MailDelta.Tests" />
     <PackageReference Include="MailKit" />
     <PackageReference Include="System.Text.Json" />
     <PackageReference Include="System.Formats.Asn1" />
