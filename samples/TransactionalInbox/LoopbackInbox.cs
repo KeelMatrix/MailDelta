@@ -14,7 +14,6 @@ internal sealed class LoopbackInbox : IAsyncDisposable
 {
     private readonly TcpListener listener = new(IPAddress.Loopback, 0);
     private readonly CancellationTokenSource stopping = new();
-    private readonly List<Task> connections = new();
     private readonly Task acceptLoop;
     internal uint Generation { get; set; } = 7;
     internal SortedDictionary<uint, string> Flags { get; } = new();
@@ -24,10 +23,10 @@ internal sealed class LoopbackInbox : IAsyncDisposable
     internal ConcurrentQueue<string> Commands { get; } = new();
     internal Func<string, Task<string[]?>>? Override { get; set; }
 
-    internal LoopbackInbox()
+    internal LoopbackInbox(Func<TcpListener, CancellationToken, ValueTask<TcpClient>>? accept = null)
     {
         listener.Start();
-        acceptLoop = AcceptAsync();
+        acceptLoop = AcceptAsync(accept ?? ((server, token) => server.AcceptTcpClientAsync(token)));
     }
 
     internal Task<ImapClient> OpenAsync(FolderAccess access = FolderAccess.ReadOnly) =>
@@ -48,12 +47,23 @@ internal sealed class LoopbackInbox : IAsyncDisposable
         }
     }
 
-    private async Task AcceptAsync()
+    private async Task AcceptAsync(Func<TcpListener, CancellationToken, ValueTask<TcpClient>> accept)
     {
-        while (!stopping.IsCancellationRequested)
+        var connections = new List<Task>();
+        var token = stopping.Token;
+        try
         {
-            var socket = await listener.AcceptTcpClientAsync(stopping.Token);
-            connections.Add(ServeAsync(socket));
+            while (!token.IsCancellationRequested)
+            {
+                var socket = await accept(listener, token);
+                connections.Add(ServeAsync(socket));
+            }
+        }
+        catch (OperationCanceledException ex) when (token.IsCancellationRequested && ex.CancellationToken == token) { }
+        finally
+        {
+            listener.Stop();
+            await Task.WhenAll(connections);
         }
     }
 
@@ -125,10 +135,10 @@ internal sealed class LoopbackInbox : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        await stopping.CancelAsync();
-        listener.Stop();
-        try { await acceptLoop; } catch (OperationCanceledException) { }
-        await Task.WhenAll(connections);
-        stopping.Dispose();
+        using (stopping)
+        {
+            await stopping.CancelAsync();
+            await acceptLoop;
+        }
     }
 }
