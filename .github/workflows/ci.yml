@@ -1,5 +1,7 @@
 name: Validate
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       package_mode:
@@ -19,7 +21,7 @@ env:
 
 jobs:
   validate:
-    name: Package and consumers (${{ matrix.os }}, ${{ inputs.package_mode }})
+    name: Package and consumers (${{ matrix.os }}, ${{ inputs.package_mode || 'strict' }})
     strategy:
       fail-fast: false
       matrix:
@@ -36,7 +38,7 @@ jobs:
       - name: Validate source, package and clean consumers
         shell: pwsh
         env:
-          PACKAGE_MODE: ${{ inputs.package_mode }}
+          PACKAGE_MODE: ${{ inputs.package_mode || 'strict' }}
         run: |
           Write-Host "Runner $env:RUNNER_OS $env:RUNNER_ARCH"
           if ($IsMacOS -and $env:RUNNER_ARCH -ne 'ARM64') { throw 'Expected an arm64 macOS runner.' }

@@ -8,7 +8,7 @@ Run `dotnet restore --locked-mode --configfile NuGet.config` then `dotnet test -
 
 ## Validate the package and run the sample
 
-This command creates a local feed at `./artifacts/local-feed`. Start with a fresh output directory. The default strict validation checks formatting, builds the solution, runs both test suites, inspects the package and symbols, and runs the SQLite sample against the installed package. Select `strict` in the manual Validate workflow for the same checks on Windows, Linux and macOS.
+This command creates a local feed at `./artifacts/local-feed`. Start with a fresh output directory. The default strict validation checks formatting, builds the solution, runs both test suites, inspects the package and symbols, and runs the SQLite sample against the installed package. The Validate workflow runs these checks on Windows, Linux and macOS for every push to `main`. You can also run it manually with `strict` selected.
 
 ```powershell
 pwsh ./build/Validate.ps1 -OutputDirectory ./artifacts/local-feed
