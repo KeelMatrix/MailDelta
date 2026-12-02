@@ -49,9 +49,13 @@ MailDelta compares two UID searches around sequential UID/FLAGS fetches. Each se
 
 Duplicate UIDs and overlapping ranges count once toward the 10,000-message limit. Results and checkpoint collections are immutable. Keyword count and size have separate limits. MailKit may allocate server responses before these limits apply. Use a trusted endpoint. The library downloads UID and flag data only. It targets `net8.0` and `netstandard2.0`. The host matrix is .NET 10 and 11 on Windows x64, Linux glibc x64 and macOS arm64.
 
-You can poll on the same healthy client immediately after awaiting a host search. If a poll fails, keep the committed checkpoint and projection. Inspect the connection, reconnect and reselect as necessary, then prepare again. A cancelled MailKit command can disconnect the client. A folder from an ordinary or custom client is rejected when constructing the session. Hosts that supply a custom client or protocol logger can open a separate factory-created client for MailDelta. The host owns IDLE, credentials, selection and disposal. One session accepts one active call. The host must also prevent overlap across sessions sharing a client.
+You can poll on the same healthy client immediately after awaiting a host search. A cancelled MailKit command can disconnect the client. A folder from an ordinary or custom client is rejected when constructing the session. Hosts that supply a custom client or protocol logger can open a separate factory-created client for MailDelta. The host owns IDLE, credentials, selection and disposal. One session accepts one active call. The host must also prevent overlap across sessions sharing a client.
 
 Checkpoints contain private mailbox metadata and require protected storage. The library emits no demand telemetry. See the [checkpoint and limits reference](docs/checkpoints.md), [privacy policy](PRIVACY.md), [security policy](SECURITY.md) and [changelog](CHANGELOG.md).
+
+## Troubleshooting
+
+If a poll fails, keep the last committed checkpoint and projection. For example, `MailDelta Search failed (IncompleteObservation).` means the search could not confirm mailbox membership. Use `MailDeltaException.Phase` to identify where the poll failed and look up `MailDeltaException.Code` in the [recovery table](docs/checkpoints.md#errors-and-storage) for the next step.
 
 ## License
 
