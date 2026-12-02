@@ -1,5 +1,14 @@
 name: Validate
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      package_mode:
+        description: Package validation mode
+        type: choice
+        default: strict
+        options:
+          - strict
+          - pre-icon
 
 permissions:
   contents: read
@@ -10,7 +19,7 @@ env:
 
 jobs:
   validate:
-    name: Package and consumers (${{ matrix.os }})
+    name: Package and consumers (${{ matrix.os }}, ${{ inputs.package_mode }})
     strategy:
       fail-fast: false
       matrix:
@@ -26,4 +35,9 @@ jobs:
             11.0.100
       - name: Validate source, package and clean consumers
         shell: pwsh
-        run: ./build/Validate.ps1 -ScratchDirectory $env:RUNNER_TEMP
+        env:
+          PACKAGE_MODE: ${{ inputs.package_mode }}
+        run: |
+          Write-Host "Runner $env:RUNNER_OS $env:RUNNER_ARCH"
+          if ($IsMacOS -and $env:RUNNER_ARCH -ne 'ARM64') { throw 'Expected an arm64 macOS runner.' }
+          ./build/Validate.ps1 -PackageMode $env:PACKAGE_MODE -ScratchDirectory $env:RUNNER_TEMP

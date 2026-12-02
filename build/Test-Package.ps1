@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$PackageDirectory)
+param([Parameter(Mandatory)][string]$PackageDirectory, [switch]$PreIcon)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = Split-Path $PSScriptRoot
@@ -110,14 +110,18 @@ foreach ($extension in @('snupkg','nupkg')) {
                 $expected += $name
             }
             if ($meta.readme -cne $p.PackageReadmeFile) { throw 'Invalid package README declaration.' }
-            # Check the actual pack input and the embedded image without extracting it.
-            $icon = Join-Path $root $p.PackageIcon
-            Check-File $archive 'icon.png' $icon
-            $bytes = [IO.File]::ReadAllBytes($icon)
-            if ($bytes.Length -gt 200000 -or $bytes.Length -lt 33 -or
-                [Convert]::ToHexString($bytes[0..23]) -cne '89504E470D0A1A0A0000000D494844520000020000000200' -or
-                $meta.icon -cne 'icon.png') { throw 'Expected a 512 by 512 PNG icon within 200 KB.' }
-            $expected += 'icon.png'
+            if ($PreIcon) {
+                if ($meta.SelectSingleNode("*[local-name()='icon']")) { throw 'The test package declares an icon.' }
+            } else {
+                # Check the actual pack input and the embedded image without extracting it.
+                $icon = Join-Path $root $p.PackageIcon
+                Check-File $archive 'icon.png' $icon
+                $bytes = [IO.File]::ReadAllBytes($icon)
+                if ($bytes.Length -gt 200000 -or $bytes.Length -lt 33 -or
+                    [Convert]::ToHexString($bytes[0..23]) -cne '89504E470D0A1A0A0000000D494844520000020000000200' -or
+                    $meta.icon -cne 'icon.png') { throw 'Expected a 512 by 512 PNG icon within 200 KB.' }
+                $expected += 'icon.png'
+            }
         }
         Equal-Set $archive.Entries.FullName $expected "$extension archive entries"
     } finally { $archive.Dispose() }
