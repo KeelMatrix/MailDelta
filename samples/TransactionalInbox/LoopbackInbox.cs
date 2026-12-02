@@ -15,6 +15,7 @@ internal sealed class LoopbackInbox : IAsyncDisposable
     private readonly TcpListener listener = new(IPAddress.Loopback, 0);
     private readonly CancellationTokenSource stopping = new();
     private readonly Task acceptLoop;
+    private readonly Lazy<Task> shutdown;
     internal uint Generation { get; set; } = 7;
     internal SortedDictionary<uint, string> Flags { get; } = new();
     internal bool ExtendedSearch { get; init; }
@@ -27,6 +28,7 @@ internal sealed class LoopbackInbox : IAsyncDisposable
     {
         listener.Start();
         acceptLoop = AcceptAsync(accept ?? ((server, token) => server.AcceptTcpClientAsync(token)));
+        shutdown = new Lazy<Task>(StopAsync);
     }
 
     internal Task<ImapClient> OpenAsync(FolderAccess access = FolderAccess.ReadOnly) =>
@@ -72,33 +74,48 @@ internal sealed class LoopbackInbox : IAsyncDisposable
         using (socket)
         using (var stream = socket.GetStream())
         using (var reader = new StreamReader(stream, Encoding.UTF8))
-        using (var writer = new StreamWriter(stream, new UTF8Encoding(false)) { NewLine = "\r\n", AutoFlush = true })
         {
-            try
+            if (!await WriteLineAsync(stream, $"* PREAUTH [CAPABILITY {Capabilities}] synthetic inbox")) return;
+            string? previousSearchTag = null;
+            while (await ReadLineAsync(reader, stopping.Token) is { } line)
             {
-                await writer.WriteLineAsync($"* PREAUTH [CAPABILITY {Capabilities}] synthetic inbox");
-                string? previousSearchTag = null;
-                while (await reader.ReadLineAsync(stopping.Token) is { } line)
+                int space = line.IndexOf(' ');
+                string tag = line[..space];
+                string command = line[(space + 1)..];
+                Commands.Enqueue(command);
+                string[]? reply = Override == null ? null : await Override(command);
+                reply ??= DefaultReply(command);
+                foreach (var part in reply)
                 {
-                    int space = line.IndexOf(' ');
-                    string tag = line[..space];
-                    string command = line[(space + 1)..];
-                    Commands.Enqueue(command);
-                    string[]? reply = Override == null ? null : await Override(command);
-                    reply ??= DefaultReply(command);
-                    foreach (var part in reply)
-                    {
-                        if (part == "{disconnect}") return;
-                        await writer.WriteLineAsync(part.Replace("{tag}", tag, StringComparison.Ordinal)
-                            .Replace("{previous-search-tag}", previousSearchTag, StringComparison.Ordinal));
-                    }
-                    if (command.StartsWith("UID SEARCH ", StringComparison.Ordinal)) previousSearchTag = tag;
+                    if (part == "{disconnect}") return;
+                    string response = part.Replace("{tag}", tag, StringComparison.Ordinal)
+                        .Replace("{previous-search-tag}", previousSearchTag, StringComparison.Ordinal);
+                    if (!await WriteLineAsync(stream, response)) return;
                 }
+                if (command.StartsWith("UID SEARCH ", StringComparison.Ordinal)) previousSearchTag = tag;
             }
-            catch (IOException) { } // Cancellation can close a MailKit socket mid-command.
-            catch (OperationCanceledException) when (stopping.IsCancellationRequested) { }
         }
     }
+
+    private static async ValueTask<string?> ReadLineAsync(StreamReader reader, CancellationToken token)
+    {
+        try { return await reader.ReadLineAsync(token); }
+        catch (IOException ex) when (IsDisconnect(ex)) { return null; }
+        catch (OperationCanceledException ex) when (token.IsCancellationRequested && ex.CancellationToken == token) { return null; }
+    }
+
+    private static async ValueTask<bool> WriteLineAsync(NetworkStream stream, string line)
+    {
+        try
+        {
+            await stream.WriteAsync(Encoding.UTF8.GetBytes(line + "\r\n"));
+            return true;
+        }
+        catch (IOException ex) when (IsDisconnect(ex)) { return false; }
+    }
+
+    private static bool IsDisconnect(IOException error) =>
+        error.InnerException is SocketException { SocketErrorCode: SocketError.ConnectionReset or SocketError.ConnectionAborted or SocketError.Shutdown };
 
     private string[] DefaultReply(string command)
     {
@@ -133,7 +150,9 @@ internal sealed class LoopbackInbox : IAsyncDisposable
         return ["{tag} BAD unexpected command"];
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync() => new(shutdown.Value);
+
+    private async Task StopAsync()
     {
         using (stopping)
         {

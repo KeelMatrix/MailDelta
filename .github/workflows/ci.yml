@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       package_mode:
-        description: Package validation mode
+        description: Use strict for release packages (pre-icon requires a revision without the root icon)
         type: choice
         default: strict
         options:
