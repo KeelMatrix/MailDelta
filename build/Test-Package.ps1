@@ -94,7 +94,7 @@ foreach ($extension in @('snupkg','nupkg')) {
         $groups = @($meta.dependencies.group)
         Equal-Set $groups.targetFramework @('net8.0','.NETStandard2.0') "$extension dependency groups"
         foreach ($group in $groups) {
-            $ranges = @{'MailKit'='[5.0.0,6.0.0)'; 'System.Text.Json'='10.0.15'; 'System.Formats.Asn1'='10.0.15'}
+            $ranges = @{'MailKit'='[5.0.0,6.0.0)'; 'System.Text.Json'='10.0.16'; 'System.Formats.Asn1'='10.0.15'}
             if ($group.targetFramework -ceq '.NETStandard2.0') { $ranges['System.Text.Encoding.CodePages'] = '10.0.15' }
             Equal-Set $group.dependency.id $ranges.Keys "$extension runtime dependencies"
             foreach ($dependency in $group.dependency) {
