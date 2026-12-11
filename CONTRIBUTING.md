@@ -20,10 +20,23 @@ To repeat just the consumer check using that feed, run the following command. It
 pwsh ./build/Test-Consumer.ps1 -PackageDirectory ./artifacts/local-feed -ScratchDirectory ([IO.Path]::GetTempPath())
 ```
 
-To run the sample with the package from NuGet.org, use `dotnet run --project samples/TransactionalInbox -f net10.0`. The sample uses a temporary database and prints the scenarios it verifies.
+After publication on NuGet.org, use `dotnet run --project samples/TransactionalInbox -f net10.0` to run the sample from the public feed. The sample uses a temporary database and prints the scenarios it verifies.
 
 ## Make a change
 
 Keep product changes in the shipping library, storage examples in the sample, and synthetic loopback cases in the test project. Record new API in the unshipped baseline during development and move each shipping member into the shipped baseline for release. Keep the package README next to its project.
 
 See the [security policy](SECURITY.md) for private reporting and the [code of conduct](CODE_OF_CONDUCT.md) for participation.
+
+## Prepare the first release
+
+Keep the unreleased badge, notice and installation heading in the root README throughout development and review. After the release candidate is accepted, remove the badge and notice, restore `## Install`, and finalize the dated version entry in `CHANGELOG.md` in the same commit. Check the install command and affected links. The project README ships in the NuGet package.
+
+Before tagging, run strict validation and check both the source and the resulting archive. For version 0.1.0, use the following commands with the local feed created above.
+
+```powershell
+./build/Test-ReleaseVersion.ps1 -Tag v0.1.0
+./build/Test-ReleaseReadme.ps1 -Package ./artifacts/local-feed/KeelMatrix.MailDelta.0.1.0.nupkg
+```
+
+Push the finalization commit, have it independently verified, and confirm CI passes on that commit before obtaining authorization to tag it. The tag workflow repeats the checks before upload. If publication stops, check NuGet.org. Restore the three markers on `main` if the package is still unpublished. If it is published but installation fails, document the installation problem.

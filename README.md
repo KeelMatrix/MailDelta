@@ -1,8 +1,16 @@
 # KeelMatrix.MailDelta
 
+![Status: Unreleased](https://img.shields.io/badge/Status-Unreleased-yellow)
+
 Reconcile an IMAP folder into repeatable UID and flag deltas with caller-owned checkpoints. Use MailDelta with MailKit 5.x when an inbox projection must catch up after a restart or reconnect, including when deletions and arrivals leave the message count unchanged.
 
-## Install
+> [!IMPORTANT]
+> This project is currently under active development and has not yet
+> been released. The NuGet package is not available at this time.
+> Installation instructions are provided in anticipation of the first
+> public release.
+
+## Installation (Coming Soon)
 
 ```sh
 dotnet add package KeelMatrix.MailDelta --version 0.1.0

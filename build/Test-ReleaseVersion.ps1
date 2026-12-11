@@ -1,7 +1,8 @@
 [CmdletBinding(DefaultParameterSetName = 'Release')]
 param(
     [Parameter(Mandatory, ParameterSetName = 'Release')][string]$Tag,
-    [Parameter(Mandatory, ParameterSetName = 'Test')][switch]$SelfTest
+    [Parameter(Mandatory, ParameterSetName = 'Test')][switch]$SelfTest,
+    [Parameter(ParameterSetName = 'Test')][string]$ScratchDirectory = [IO.Path]::GetTempPath()
 )
 $ErrorActionPreference = 'Stop'
 
@@ -53,6 +54,7 @@ if ($SelfTest) {
         throw "Invalid first-release notes passed: $($case.Lines)"
     }
     Assert-ReleaseVersion 'v0.1.1' '0.1.1' @('## [0.1.1] - 2026-01-02','### Fixed','- Repaired an incorrect result.')
+    & "$PSScriptRoot/Test-ReleaseReadmeFixtures.ps1" -ScratchDirectory $ScratchDirectory
     return
 }
 
@@ -60,3 +62,4 @@ $root = Split-Path $PSScriptRoot
 $version = dotnet msbuild (Join-Path $root 'src/KeelMatrix.MailDelta') -nologo -getProperty:Version
 if ($LASTEXITCODE) { throw 'Could not evaluate the package version.' }
 Assert-ReleaseVersion $Tag $version (Get-Content (Join-Path $root 'CHANGELOG.md'))
+& "$PSScriptRoot/Test-ReleaseReadme.ps1" -RootReadme (Join-Path $root 'README.md')

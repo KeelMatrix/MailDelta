@@ -21,7 +21,7 @@ $feed = (New-Item -ItemType Directory -Path $OutputDirectory).FullName
 Push-Location $root
 try {
     & "$PSScriptRoot/Test-Ignore.ps1"
-    & "$PSScriptRoot/Test-ReleaseVersion.ps1" -SelfTest
+    & "$PSScriptRoot/Test-ReleaseVersion.ps1" -SelfTest -ScratchDirectory $ScratchDirectory
     dotnet restore KeelMatrix.MailDelta.slnx --locked-mode --configfile NuGet.config
     if ($LASTEXITCODE) { throw 'Locked restore or dependency audit failed.' }
     dotnet format KeelMatrix.MailDelta.slnx --verify-no-changes --no-restore
