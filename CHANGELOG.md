@@ -4,8 +4,11 @@ User-visible changes to KeelMatrix.MailDelta are recorded here.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-12
+
 ### Added
 
-- Prepare initial snapshots, generation resets, UID membership differences and normalized flag changes from a read-only folder on a caller-owned client created with `MailDeltaSession.CreateImapClient()`. Poll immediately after an awaited host search. Each UID search requires one attributable membership reply, including for an empty folder. An ambiguous observation leaves the committed inbox intact.
-- Encode and validate immutable schema v1 checkpoints, including revision IDs and durable keywords, for caller-owned atomic storage and recovery.
-- Bound message counts, FETCH batches, keyword metadata, retries and the total operation time.
+- Reports added and removed UIDs and changes to flags and keywords in a read-only IMAP folder of up to 10,000 messages, even when the message count stays the same.
+- Returns a full snapshot on the first poll and a `Reset` with a replacement snapshot when `UIDVALIDITY` differs from the value in the saved checkpoint.
+- Uses a caller-owned MailKit 5.x client created with `MailDeltaSession.CreateImapClient()` to distinguish an empty folder from a missing search reply.
+- Encodes and validates immutable [schema v1 checkpoints](docs/checkpoints.md#schema-v1) so your application can save mailbox changes and the next checkpoint in one transaction and resume after a restart.
