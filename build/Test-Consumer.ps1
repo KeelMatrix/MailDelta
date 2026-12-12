@@ -23,18 +23,26 @@ try {
     foreach ($name in @('global.json','Directory.Build.props','Directory.Packages.props','.editorconfig')) {
         Copy-Item -LiteralPath (Join-Path $root $name) -Destination $dir
     }
-    $app = (New-Item -ItemType Directory -Path (Join-Path $dir 'TransactionalInbox')).FullName
+    $app = (New-Item -ItemType Directory -Path (Join-Path $dir 'samples/TransactionalInbox')).FullName
     Get-ChildItem -LiteralPath $sample -File -Include '*.cs','*.csproj' | Copy-Item -Destination $app
+    $tests = (New-Item -ItemType Directory -Path (Join-Path $dir 'tests/InstalledConsumer')).FullName
+    Get-ChildItem -LiteralPath (Join-Path $root 'tests/InstalledConsumer') -File -Include '*.cs','*.csproj' | Copy-Item -Destination $tests
+    $shared = New-Item -ItemType Directory -Path (Join-Path $dir 'tests/KeelMatrix.MailDelta.Tests')
+    Copy-Item -LiteralPath (Join-Path $root 'tests/KeelMatrix.MailDelta.Tests/SearchMembershipTests.cs') -Destination $shared.FullName
     Push-Location $dir
     try {
-        dotnet restore TransactionalInbox/TransactionalInbox.csproj --configfile NuGet.config --packages $cache --no-http-cache
-        if ($LASTEXITCODE) { throw 'Consumer restore failed.' }
+        foreach ($project in @($app,$tests)) {
+            dotnet restore $project --configfile NuGet.config --packages $cache --no-http-cache
+            if ($LASTEXITCODE) { throw "Consumer restore failed: $project" }
+        }
         $installed = Join-Path $cache "keelmatrix.maildelta/$version"
         if ((Get-FileHash (Join-Path $installed "keelmatrix.maildelta.$version.nupkg")).Hash -ne (Get-FileHash $packages[0].FullName).Hash) { throw 'Consumer restored a different archive.' }
-        dotnet format TransactionalInbox/TransactionalInbox.csproj --no-restore --verify-no-changes
-        if ($LASTEXITCODE) { throw 'Sample formatting failed.' }
-        dotnet build TransactionalInbox/TransactionalInbox.csproj -c Release --no-restore
-        if ($LASTEXITCODE) { throw 'Consumer build failed.' }
+        foreach ($project in @($app,$tests)) {
+            dotnet format $project --no-restore --verify-no-changes
+            if ($LASTEXITCODE) { throw "Consumer formatting failed: $project" }
+            dotnet build $project -c Release --no-restore
+            if ($LASTEXITCODE) { throw "Consumer build failed: $project" }
+        }
         # Compile a separate consumer against NuGet's complete .NET Standard graph.
         # MailKit itself has TFM-specific signatures, so exercising that asset requires its matching dependencies.
         $compat = (New-Item -ItemType Directory -Path 'standard').FullName
@@ -51,20 +59,25 @@ try {
         dotnet build standard/Standard.csproj -c Release --no-restore
         if ($LASTEXITCODE) { throw 'Standard consumer build failed.' }
         $standardBin = Join-Path $compat 'bin/Release/netstandard2.0'
-        if ((Get-FileHash (Join-Path $standardBin 'KeelMatrix.MailDelta.dll')).Hash -ne
-            (Get-FileHash (Join-Path $installed 'lib/netstandard2.0/KeelMatrix.MailDelta.dll')).Hash) { throw 'Incorrect Standard asset.' }
         foreach ($hostTfm in @('net10.0', 'net11.0')) {
             $bin = Join-Path $app "bin/Release/$hostTfm"
-            $dll = Join-Path $bin 'KeelMatrix.MailDelta.dll'
-            if ((Get-FileHash $dll).Hash -ne (Get-FileHash (Join-Path $installed 'lib/net8.0/KeelMatrix.MailDelta.dll')).Hash) { throw 'Unexpected default asset.' }
+            $testBin = Join-Path $tests "bin/Release/$hostTfm"
             foreach ($asset in @('net8.0','netstandard2.0')) {
+                $expected = (Get-FileHash (Join-Path $installed "lib/$asset/KeelMatrix.MailDelta.dll")).Hash
+                foreach ($output in @($bin,$testBin)) {
+                    if ($asset -eq 'netstandard2.0') {
+                        Get-ChildItem -LiteralPath $standardBin -Filter '*.dll' -File | Copy-Item -Destination $output -Force
+                    }
+                    if ((Get-FileHash (Join-Path $output 'KeelMatrix.MailDelta.dll')).Hash -ne $expected) { throw "Incorrect $asset asset in $output." }
+                }
                 if ($asset -eq 'netstandard2.0') {
-                    Get-ChildItem -LiteralPath $standardBin -Filter '*.dll' -File | Copy-Item -Destination $bin -Force
                     dotnet exec --additional-deps (Join-Path $standardBin 'Standard.deps.json') --additionalprobingpath $cache (Join-Path $bin 'TransactionalInbox.dll')
                 } else {
                     dotnet (Join-Path $bin 'TransactionalInbox.dll')
                 }
                 if ($LASTEXITCODE) { throw "Sample failed on $hostTfm with $asset." }
+                dotnet test $tests -c Release -f $hostTfm --no-build --no-restore -- RunConfiguration.TreatNoTestsAsError=true
+                if ($LASTEXITCODE) { throw "Installed tests failed on $hostTfm with $asset." }
                 Write-Output "Verified package consumer on $hostTfm with $asset."
                 if ($asset -eq 'net8.0') {
                     $db = Join-Path $dir "crash-$hostTfm.sqlite"

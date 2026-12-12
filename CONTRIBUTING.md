@@ -14,7 +14,7 @@ This command creates a local feed at `./artifacts/local-feed`. Start with a fres
 pwsh ./build/Validate.ps1 -OutputDirectory ./artifacts/local-feed
 ```
 
-To repeat just the consumer check using that feed, run the following command. It restores into a new cache, checks that the installed archive matches the local package, and exercises both library assets on .NET 10 and 11.
+To repeat just the consumer checks using that feed, run the following command. It restores into a new cache and checks that the installed archive matches the local package. Both the SQLite sample and the [installed tests](tests/InstalledConsumer) run against each library asset on .NET 10 and 11. The tests cover host and factory clients, folder selection, reconnects and preservation of committed state after failed polls.
 
 ```powershell
 pwsh ./build/Test-Consumer.ps1 -PackageDirectory ./artifacts/local-feed -ScratchDirectory ([IO.Path]::GetTempPath())

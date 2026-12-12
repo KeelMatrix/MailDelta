@@ -121,6 +121,9 @@ internal sealed class LoopbackInbox : IAsyncDisposable
     {
         if (command == "LIST \"\" \"\"")
             return ["* LIST (\\Noselect) \"/\" \"\"", "{tag} OK namespace"];
+        // Two selectable names share the fixture data so clients can switch folders.
+        if (command.StartsWith("LIST ", StringComparison.Ordinal) && command.Contains("Archive", StringComparison.Ordinal))
+            return ["* LIST (\\HasNoChildren) \"/\" \"Archive\"", "{tag} OK listed"];
         if (command.StartsWith("LIST ", StringComparison.Ordinal) || command.StartsWith("XLIST ", StringComparison.Ordinal))
             return ["* LIST (\\HasNoChildren) \"/\" \"INBOX\"", "{tag} OK listed"];
         if (command == "CAPABILITY") return [$"* CAPABILITY {Capabilities}", "{tag} OK capabilities"];

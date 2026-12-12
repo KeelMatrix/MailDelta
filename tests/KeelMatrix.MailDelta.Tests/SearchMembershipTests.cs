@@ -30,7 +30,7 @@ public sealed class SearchMembershipTests
         return extended ? [.. common, "sequence", "other-tag", "previous-tag", "uncorrelated", "count", "repeated-all", "uncorrelated-first", "uncorrelated-last"] : common;
     }
 
-    private static string[] Replies(string form, bool extended, bool empty)
+    internal static string[] Replies(string form, bool extended, bool empty)
     {
         const string correlated = "* ESEARCH (TAG \"{tag}\") UID";
         string basic = empty ? "* SEARCH" : "* SEARCH 2 9";
@@ -61,7 +61,7 @@ public sealed class SearchMembershipTests
         return [.. membership, "{tag} OK"];
     }
 
-    private static (string? Revision, byte[]? Bytes) StoredCheckpoint(string path)
+    internal static (string? Revision, byte[]? Bytes) StoredCheckpoint(string path)
     {
         using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
         db.Open();
@@ -142,6 +142,7 @@ public sealed class SearchMembershipTests
                 var actual = StoredCheckpoint(path);
                 Assert.Equal(stored.Revision, actual.Revision);
                 Assert.Equal(stored.Bytes, actual.Bytes);
+                if (previous != null) Assert.Equal(stored.Bytes, MailCheckpointCodec.Encode(previous));
                 using var reopened = new ProjectionStore(path);
                 Assert.Equal(previous?.Revision, reopened.Load(Binding)?.Revision);
                 Assert.Equal(rows, reopened.ReadProjection(Binding));
