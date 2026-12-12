@@ -17,8 +17,14 @@ function Assert-ReleaseVersion([string]$GitTag, [string]$Version, [string[]]$Lin
     if ($date.Date -gt [datetime]::UtcNow.Date) { throw 'Changelog date is in the future.' }
     $body = [System.Collections.Generic.List[string]]::new()
     for ($i = [array]::IndexOf($Lines,$heading) + 1; $i -lt $Lines.Length -and $Lines[$i] -notmatch '^## '; $i++) { $body.Add($Lines[$i]) }
-    $prose = ($body -join ' ' -replace '\s+', ' ').ToLowerInvariant()
-    $draft = '\b(tbd|not yet published|unreleased|planned|release status(?:\s*:\s*| (?:is )?)pending)\b'
+    # Interpret wrapping only after selecting the version on the original lines.
+    $text = $body -replace '^(?:[ \t]*>)+', ''
+    # Strip simple emphasis while keeping standalone * bullets and underscores inside identifiers.
+    $text = $text -replace '\*(?=\S)|(?<=\S)\*|(?<!\w)_+|_+(?!\w)', ''
+    $prose = ($text -join ' ' -replace '\s+', ' ').ToLowerInvariant()
+    # Require a phrase boundary for bare "release pending" to allow "release pending locks".
+    $pending = 'release(?: status)?(?: *[:=–—-] *| is )pending|release status pending|release pending(?! \w)'
+    $draft = "\b(tbd|not yet published|unreleased|planned|$pending)\b"
     if (!($body -match '^[-*] \S') -or $prose -cmatch $draft) { throw 'Finalize the release notes.' }
     if ($Version -ceq '0.1.0') {
         $content = @($body | Where-Object { $_.Trim() })
@@ -58,9 +64,19 @@ if ($SelfTest) {
     }
 
     $later = @('## [0.1.1] - 2026-01-02','### Fixed','- Repaired an incorrect result.')
-    $unreleased = @('## [Unreleased]','- Release status: pending.')
-    $older = @($first,'### Added','- Not yet','  published.')
+    $unreleased = @('## [Unreleased]','- Release status: pending.','> **Release status:**','> pending.')
+    $older = @($first,'### Added','- Not yet','  published.','> Not yet','> __published__.')
     Assert-ReleaseVersion 'v0.1.1' '0.1.1' ($unreleased + $later + $older)
+
+    foreach ($transition in @("> No`n> longer returns duplicate flags.", "> __Changed__`r`n> *from* a single flag.")) {
+        $lines = $transition -split '\r?\n'
+        Assert-ReleaseVersion 'v0.1.1' '0.1.1' ($later + $lines)
+        try { Assert-ReleaseVersion 'v0.1.0' '0.1.0' ($good + $lines) } catch {
+            if ($_.Exception.Message -eq 'Describe first-release capabilities without development history.') { continue }
+            throw
+        }
+        throw "First-release history passed: $transition"
+    }
 
     $notices = @(
         'TBD', 'Planned', 'Unreleased', 'Not yet published.'
@@ -69,15 +85,38 @@ if ($SelfTest) {
         'Not  yet published.'
         "NOT`tYeT  PUBLISHED."
         'Release status: pending.'
+        'Release status: **pending**.'
+        '**Release status:** pending.'
+        "*Not* **yet**`n  __published__."
         "RELEASE`n  status `t:`r`n  PeNdInG."
         'Release status pending.'
         'Release status is pending.'
+        'Release status — pending.'
+        'Release: pending.'
+        'Release pending.'
+        'Release is pending.'
+        "> __Release__ *status*:`r`n  > _pending_."
+    ) | ForEach-Object { "- $_" }
+    $notices += @(
+        "> Release status: not yet`n> published."
+        "> Release status: not`r`n> yet published."
+        "> Release status:`n> pending."
+        "> **Release** is`n> __pending__."
+        "> > _Release_ status –`r`n> > **pending**."
     )
     foreach ($release in @(@{ Version='0.1.0'; Lines=$good }, @{ Version='0.1.1'; Lines=$later })) {
         $version = $release.Version
-        Assert-ReleaseVersion "v$version" $version ($release.Lines + '- Reports pending mailbox operations.')
+        Assert-ReleaseVersion "v$version" $version ($release.Lines + @(
+            '- Reports pending mailbox operations.'
+            '> Mailbox status:', '> **pending**.'
+            '- Can release pending locks.'
+            '- Recognizes preplanned work, unknown flags and fixed_size records.'
+            '- Release status: pending_count and pendingApproval.'
+            '- Returns Yes or No', '* Longer reports include counts.'
+            '- Release status: published.'
+        ))
         foreach ($notice in $notices) {
-            $lines = $release.Lines + ("- $notice" -split '\r?\n')
+            $lines = $release.Lines + '' + ($notice -split '\r?\n')
             try { Assert-ReleaseVersion "v$version" $version $lines } catch {
                 if ($_.Exception.Message -eq 'Finalize the release notes.') { continue }
                 throw
