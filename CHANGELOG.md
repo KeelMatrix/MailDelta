@@ -4,7 +4,7 @@ User-visible changes to KeelMatrix.MailDelta are recorded here.
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-12-12
+## [0.1.0] - 2026-12-13
 
 ### Added
 
